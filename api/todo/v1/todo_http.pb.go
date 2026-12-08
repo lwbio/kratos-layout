@@ -28,24 +28,28 @@ const OperationTodoServiceWatchTodos = "/todo.v1.TodoService/WatchTodos"
 
 type TodoServiceHTTPServer interface {
 	// CreateTodo CreateTodo creates a new todo item and returns the persisted record
-	// with the server-assigned id, created_at, and updated_at populated.
+	// with the server-assigned name, create_time, and update_time populated.
 	// Returns INVALID_ARGUMENT if the request payload fails validation.
 	CreateTodo(context.Context, *CreateTodoRequest) (*Todo, error)
-	// DeleteTodo DeleteTodo soft-deletes a todo item by its id. The record is retained by
-	// the server but no longer appears in GetTodo or ListTodos results.
-	// Returns NOT_FOUND if no todo exists with the supplied id.
+	// DeleteTodo DeleteTodo deletes a todo. Deleted resources cannot be retrieved or restored.
+	// Returns NOT_FOUND if no todo exists with the supplied name.
 	DeleteTodo(context.Context, *DeleteTodoRequest) (*emptypb.Empty, error)
-	// GetTodo GetTodo returns a single todo item by its id.
-	// Returns NOT_FOUND if no todo exists with the supplied id.
+	// GetTodo GetTodo returns a single todo item by its resource name.
+	// Returns NOT_FOUND if no todo exists with the supplied name.
 	GetTodo(context.Context, *GetTodoRequest) (*Todo, error)
 	// ListTodos ListTodos returns a page of todo items, optionally filtered and ordered.
-	// Use the next_page_token from TodoSet to retrieve subsequent pages.
+	// Use the next_page_token from ListTodosResponse to retrieve subsequent pages.
 	// Returns INVALID_ARGUMENT if filter, order_by, or page_token are malformed.
-	ListTodos(context.Context, *ListTodosRequest) (*TodoSet, error)
-	// SyncTodos SyncTodos opens a bidirectional stream for two-way synchronization.
-	// The client sends SyncTodoRequest messages describing local changes, and
+	ListTodos(context.Context, *ListTodosRequest) (*ListTodosResponse, error)
+	// SyncTodos Keep static stream routes before GetTodo: WebSocket uses GET at runtime.
+	// SyncTodos opens a bidirectional stream for two-way synchronization.
+	// The client sends SyncTodosRequest messages describing local changes, and
 	// the server pushes back TodoEvent messages reflecting the resulting state.
 	// The stream stays open until either side closes it.
+	// (-- api-linter: core::0136::response-message-name=disabled
+	//     aip.dev/not-precedent: Both streaming examples share the same event envelope. --)
+	// (-- api-linter: core::0127::http-annotation=disabled
+	//     aip.dev/not-precedent: Kratos uses this annotation to generate its WebSocket transport. --)
 	SyncTodos(TodoService_SyncTodosServer) error
 	// UpdateTodo UpdateTodo applies a partial update to an existing todo item using a
 	// FieldMask. Only the fields listed in update_mask are overwritten; all
@@ -53,21 +57,26 @@ type TodoServiceHTTPServer interface {
 	// Returns NOT_FOUND if the target todo does not exist, or
 	// INVALID_ARGUMENT if update_mask references unknown fields.
 	UpdateTodo(context.Context, *UpdateTodoRequest) (*Todo, error)
-	// WatchTodos WatchTodos opens a server-side stream that emits a TodoEvent for every
-	// create, update, or delete that matches the supplied filter and ordering.
-	// The stream remains open until the client cancels or the server terminates it.
+	// WatchTodos WatchTodos sends an initial snapshot, then best-effort live changes.
+	// Ordering and pagination apply only to the snapshot. Live events are sent
+	// when either the before or after image matches the filter; clients must
+	// remove items that no longer match. Duplicate/out-of-order events and gaps
+	// are possible. Reconnect for a fresh snapshot; there is no resume cursor.
+	// A slow consumer receives RESOURCE_EXHAUSTED and must reconnect.
+	// (-- api-linter: core::0136::response-message-name=disabled
+	//     aip.dev/not-precedent: Both streaming examples share the same event envelope. --)
 	WatchTodos(*WatchTodosRequest, TodoService_WatchTodosServer) error
 }
 
 func RegisterTodoServiceHTTPServer(s *http.Server, srv TodoServiceHTTPServer) {
 	r := s.Route("/")
-	r.Handle("POST", "/v1/todos/create", _TodoService_CreateTodo0_HTTP_Handler(srv))
-	r.Handle("GET", "/v1/todos/list", _TodoService_ListTodos0_HTTP_Handler(srv))
-	r.Handle("GET", "/v1/todos/{id}", _TodoService_GetTodo0_HTTP_Handler(srv))
-	r.Handle("GET", "/v1/todos/watch", _TodoService_WatchTodos0_HTTP_Handler(srv))
-	r.Handle("PUT", "/v1/todos/update", _TodoService_UpdateTodo0_HTTP_Handler(srv))
-	r.Handle("DELETE", "/v1/todos/{id}", _TodoService_DeleteTodo0_HTTP_Handler(srv))
-	r.Handle("GET", "/v1/todos/sync", _TodoService_SyncTodos0_HTTP_Handler(srv))
+	r.Handle("POST", "/v1/{parent:projects/[^/]+}/todos", _TodoService_CreateTodo0_HTTP_Handler(srv))
+	r.Handle("GET", "/v1/{parent:projects/[^/]+}/todos", _TodoService_ListTodos0_HTTP_Handler(srv))
+	r.Handle("GET", "/v1/{parent:projects/[^/]+}/todos:watch", _TodoService_WatchTodos0_HTTP_Handler(srv))
+	r.Handle("GET", "/v1/todos:sync", _TodoService_SyncTodos0_HTTP_Handler(srv))
+	r.Handle("GET", "/v1/{name:projects/[^/]+/todos/[^/]+}", _TodoService_GetTodo0_HTTP_Handler(srv))
+	r.Handle("PATCH", "/v1/{todo.name:projects/[^/]+/todos/[^/]+}", _TodoService_UpdateTodo0_HTTP_Handler(srv))
+	r.Handle("DELETE", "/v1/{name:projects/[^/]+/todos/[^/]+}", _TodoService_DeleteTodo0_HTTP_Handler(srv))
 }
 
 type TodoService_SyncTodosHTTPServer struct {
@@ -77,8 +86,8 @@ type TodoService_SyncTodosHTTPServer struct {
 func (x *TodoService_SyncTodosHTTPServer) Send(m *TodoEvent) error {
 	return x.ServerStream.Send(m)
 }
-func (x *TodoService_SyncTodosHTTPServer) Recv() (*SyncTodoRequest, error) {
-	m := new(SyncTodoRequest)
+func (x *TodoService_SyncTodosHTTPServer) Recv() (*SyncTodosRequest, error) {
+	m := new(SyncTodosRequest)
 	if err := x.ServerStream.Recv(m); err != nil {
 		return nil, err
 	}
@@ -102,6 +111,9 @@ func _TodoService_CreateTodo0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx h
 		if err := ctx.BindQuery(&in); err != nil {
 			return err
 		}
+		if err := ctx.BindVars(&in); err != nil {
+			return err
+		}
 		http.SetOperation(ctx, OperationTodoServiceCreateTodo)
 		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
 			return srv.CreateTodo(ctx, req.(*CreateTodoRequest))
@@ -121,6 +133,9 @@ func _TodoService_ListTodos0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx ht
 		if err := ctx.BindQuery(&in); err != nil {
 			return err
 		}
+		if err := ctx.BindVars(&in); err != nil {
+			return err
+		}
 		http.SetOperation(ctx, OperationTodoServiceListTodos)
 		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
 			return srv.ListTodos(ctx, req.(*ListTodosRequest))
@@ -129,8 +144,44 @@ func _TodoService_ListTodos0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx ht
 		if err != nil {
 			return err
 		}
-		reply := out.(*TodoSet)
+		reply := out.(*ListTodosResponse)
 		return ctx.Result(200, reply)
+	}
+}
+
+func _TodoService_WatchTodos0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in WatchTodosRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindVars(&in); err != nil {
+			return err
+		}
+		stream := http.NewServerSentEventServerStream(ctx)
+		http.SetOperation(ctx, OperationTodoServiceWatchTodos)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			stream.SetContext(ctx)
+			return nil, srv.WatchTodos(req.(*WatchTodosRequest), &TodoService_WatchTodosHTTPServer{ServerStream: stream})
+		})
+		_, err := h(ctx, &in)
+		return stream.Close(err)
+	}
+}
+
+func _TodoService_SyncTodos0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		stream, err := http.NewWebSocketServerStream(ctx)
+		if err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationTodoServiceSyncTodos)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			stream.SetContext(ctx)
+			return nil, srv.SyncTodos(&TodoService_SyncTodosHTTPServer{ServerStream: stream})
+		})
+		_, err = h(ctx, nil)
+		return stream.Close(err)
 	}
 }
 
@@ -156,23 +207,6 @@ func _TodoService_GetTodo0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx http
 	}
 }
 
-func _TodoService_WatchTodos0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx http.Context) error {
-	return func(ctx http.Context) error {
-		var in WatchTodosRequest
-		if err := ctx.BindQuery(&in); err != nil {
-			return err
-		}
-		stream := http.NewServerSentEventServerStream(ctx)
-		http.SetOperation(ctx, OperationTodoServiceWatchTodos)
-		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
-			stream.SetContext(ctx)
-			return nil, srv.WatchTodos(req.(*WatchTodosRequest), &TodoService_WatchTodosHTTPServer{ServerStream: stream})
-		})
-		_, err := h(ctx, &in)
-		return stream.Close(err)
-	}
-}
-
 func _TodoService_UpdateTodo0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx http.Context) error {
 	return func(ctx http.Context) error {
 		var in UpdateTodoRequest
@@ -180,6 +214,9 @@ func _TodoService_UpdateTodo0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx h
 			return err
 		}
 		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindVars(&in); err != nil {
 			return err
 		}
 		http.SetOperation(ctx, OperationTodoServiceUpdateTodo)
@@ -217,42 +254,30 @@ func _TodoService_DeleteTodo0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx h
 	}
 }
 
-func _TodoService_SyncTodos0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx http.Context) error {
-	return func(ctx http.Context) error {
-		stream, err := http.NewWebSocketServerStream(ctx)
-		if err != nil {
-			return err
-		}
-		http.SetOperation(ctx, OperationTodoServiceSyncTodos)
-		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
-			stream.SetContext(ctx)
-			return nil, srv.SyncTodos(&TodoService_SyncTodosHTTPServer{ServerStream: stream})
-		})
-		_, err = h(ctx, nil)
-		return stream.Close(err)
-	}
-}
-
 type TodoServiceHTTPClient interface {
 	// CreateTodo CreateTodo creates a new todo item and returns the persisted record
-	// with the server-assigned id, created_at, and updated_at populated.
+	// with the server-assigned name, create_time, and update_time populated.
 	// Returns INVALID_ARGUMENT if the request payload fails validation.
 	CreateTodo(ctx context.Context, req *CreateTodoRequest, opts ...http.CallOption) (rsp *Todo, err error)
-	// DeleteTodo DeleteTodo soft-deletes a todo item by its id. The record is retained by
-	// the server but no longer appears in GetTodo or ListTodos results.
-	// Returns NOT_FOUND if no todo exists with the supplied id.
+	// DeleteTodo DeleteTodo deletes a todo. Deleted resources cannot be retrieved or restored.
+	// Returns NOT_FOUND if no todo exists with the supplied name.
 	DeleteTodo(ctx context.Context, req *DeleteTodoRequest, opts ...http.CallOption) (rsp *emptypb.Empty, err error)
-	// GetTodo GetTodo returns a single todo item by its id.
-	// Returns NOT_FOUND if no todo exists with the supplied id.
+	// GetTodo GetTodo returns a single todo item by its resource name.
+	// Returns NOT_FOUND if no todo exists with the supplied name.
 	GetTodo(ctx context.Context, req *GetTodoRequest, opts ...http.CallOption) (rsp *Todo, err error)
 	// ListTodos ListTodos returns a page of todo items, optionally filtered and ordered.
-	// Use the next_page_token from TodoSet to retrieve subsequent pages.
+	// Use the next_page_token from ListTodosResponse to retrieve subsequent pages.
 	// Returns INVALID_ARGUMENT if filter, order_by, or page_token are malformed.
-	ListTodos(ctx context.Context, req *ListTodosRequest, opts ...http.CallOption) (rsp *TodoSet, err error)
-	// SyncTodos SyncTodos opens a bidirectional stream for two-way synchronization.
-	// The client sends SyncTodoRequest messages describing local changes, and
+	ListTodos(ctx context.Context, req *ListTodosRequest, opts ...http.CallOption) (rsp *ListTodosResponse, err error)
+	// SyncTodos Keep static stream routes before GetTodo: WebSocket uses GET at runtime.
+	// SyncTodos opens a bidirectional stream for two-way synchronization.
+	// The client sends SyncTodosRequest messages describing local changes, and
 	// the server pushes back TodoEvent messages reflecting the resulting state.
 	// The stream stays open until either side closes it.
+	// (-- api-linter: core::0136::response-message-name=disabled
+	//     aip.dev/not-precedent: Both streaming examples share the same event envelope. --)
+	// (-- api-linter: core::0127::http-annotation=disabled
+	//     aip.dev/not-precedent: Kratos uses this annotation to generate its WebSocket transport. --)
 	SyncTodos(ctx context.Context, opts ...http.CallOption) (TodoService_SyncTodosClient, error)
 	// UpdateTodo UpdateTodo applies a partial update to an existing todo item using a
 	// FieldMask. Only the fields listed in update_mask are overwritten; all
@@ -260,9 +285,14 @@ type TodoServiceHTTPClient interface {
 	// Returns NOT_FOUND if the target todo does not exist, or
 	// INVALID_ARGUMENT if update_mask references unknown fields.
 	UpdateTodo(ctx context.Context, req *UpdateTodoRequest, opts ...http.CallOption) (rsp *Todo, err error)
-	// WatchTodos WatchTodos opens a server-side stream that emits a TodoEvent for every
-	// create, update, or delete that matches the supplied filter and ordering.
-	// The stream remains open until the client cancels or the server terminates it.
+	// WatchTodos WatchTodos sends an initial snapshot, then best-effort live changes.
+	// Ordering and pagination apply only to the snapshot. Live events are sent
+	// when either the before or after image matches the filter; clients must
+	// remove items that no longer match. Duplicate/out-of-order events and gaps
+	// are possible. Reconnect for a fresh snapshot; there is no resume cursor.
+	// A slow consumer receives RESOURCE_EXHAUSTED and must reconnect.
+	// (-- api-linter: core::0136::response-message-name=disabled
+	//     aip.dev/not-precedent: Both streaming examples share the same event envelope. --)
 	WatchTodos(ctx context.Context, req *WatchTodosRequest, opts ...http.CallOption) (TodoService_WatchTodosClient, error)
 }
 
@@ -282,7 +312,7 @@ type TodoService_SyncTodosHTTPClient struct {
 	opts    []http.CallOption
 }
 
-func (x *TodoService_SyncTodosHTTPClient) open(m *SyncTodoRequest) error {
+func (x *TodoService_SyncTodosHTTPClient) open(m *SyncTodosRequest) error {
 	if x.ClientStream != nil {
 		return nil
 	}
@@ -303,7 +333,7 @@ func (x *TodoService_SyncTodosHTTPClient) CloseSend() error {
 	return x.ClientStream.CloseSend()
 }
 
-func (x *TodoService_SyncTodosHTTPClient) Send(m *SyncTodoRequest) error {
+func (x *TodoService_SyncTodosHTTPClient) Send(m *SyncTodosRequest) error {
 	if err := x.open(m); err != nil {
 		return err
 	}
@@ -333,11 +363,11 @@ func (x *TodoService_WatchTodosHTTPClient) Recv() (*TodoEvent, error) {
 }
 
 // CreateTodo CreateTodo creates a new todo item and returns the persisted record
-// with the server-assigned id, created_at, and updated_at populated.
+// with the server-assigned name, create_time, and update_time populated.
 // Returns INVALID_ARGUMENT if the request payload fails validation.
 func (c *TodoServiceHTTPClientImpl) CreateTodo(ctx context.Context, in *CreateTodoRequest, opts ...http.CallOption) (*Todo, error) {
 	var out Todo
-	pattern := "/v1/todos/create"
+	pattern := "/v1/{parent=projects/*}/todos"
 	path := http.BuildPath(pattern, in, http.WithQueryParams(), http.WithOmitFields("todo"))
 	opts = append([]http.CallOption{
 		http.Accept("application/protojson"),
@@ -352,12 +382,11 @@ func (c *TodoServiceHTTPClientImpl) CreateTodo(ctx context.Context, in *CreateTo
 	return &out, nil
 }
 
-// DeleteTodo DeleteTodo soft-deletes a todo item by its id. The record is retained by
-// the server but no longer appears in GetTodo or ListTodos results.
-// Returns NOT_FOUND if no todo exists with the supplied id.
+// DeleteTodo DeleteTodo deletes a todo. Deleted resources cannot be retrieved or restored.
+// Returns NOT_FOUND if no todo exists with the supplied name.
 func (c *TodoServiceHTTPClientImpl) DeleteTodo(ctx context.Context, in *DeleteTodoRequest, opts ...http.CallOption) (*emptypb.Empty, error) {
 	var out emptypb.Empty
-	pattern := "/v1/todos/{id}"
+	pattern := "/v1/{name=projects/*/todos/*}"
 	path := http.BuildPath(pattern, in, http.WithQueryParams())
 	opts = append([]http.CallOption{
 		http.Accept("application/protojson"),
@@ -371,11 +400,11 @@ func (c *TodoServiceHTTPClientImpl) DeleteTodo(ctx context.Context, in *DeleteTo
 	return &out, nil
 }
 
-// GetTodo GetTodo returns a single todo item by its id.
-// Returns NOT_FOUND if no todo exists with the supplied id.
+// GetTodo GetTodo returns a single todo item by its resource name.
+// Returns NOT_FOUND if no todo exists with the supplied name.
 func (c *TodoServiceHTTPClientImpl) GetTodo(ctx context.Context, in *GetTodoRequest, opts ...http.CallOption) (*Todo, error) {
 	var out Todo
-	pattern := "/v1/todos/{id}"
+	pattern := "/v1/{name=projects/*/todos/*}"
 	path := http.BuildPath(pattern, in, http.WithQueryParams())
 	opts = append([]http.CallOption{
 		http.Accept("application/protojson"),
@@ -390,11 +419,11 @@ func (c *TodoServiceHTTPClientImpl) GetTodo(ctx context.Context, in *GetTodoRequ
 }
 
 // ListTodos ListTodos returns a page of todo items, optionally filtered and ordered.
-// Use the next_page_token from TodoSet to retrieve subsequent pages.
+// Use the next_page_token from ListTodosResponse to retrieve subsequent pages.
 // Returns INVALID_ARGUMENT if filter, order_by, or page_token are malformed.
-func (c *TodoServiceHTTPClientImpl) ListTodos(ctx context.Context, in *ListTodosRequest, opts ...http.CallOption) (*TodoSet, error) {
-	var out TodoSet
-	pattern := "/v1/todos/list"
+func (c *TodoServiceHTTPClientImpl) ListTodos(ctx context.Context, in *ListTodosRequest, opts ...http.CallOption) (*ListTodosResponse, error) {
+	var out ListTodosResponse
+	pattern := "/v1/{parent=projects/*}/todos"
 	path := http.BuildPath(pattern, in, http.WithQueryParams())
 	opts = append([]http.CallOption{
 		http.Accept("application/protojson"),
@@ -408,12 +437,17 @@ func (c *TodoServiceHTTPClientImpl) ListTodos(ctx context.Context, in *ListTodos
 	return &out, nil
 }
 
-// SyncTodos SyncTodos opens a bidirectional stream for two-way synchronization.
-// The client sends SyncTodoRequest messages describing local changes, and
+// SyncTodos Keep static stream routes before GetTodo: WebSocket uses GET at runtime.
+// SyncTodos opens a bidirectional stream for two-way synchronization.
+// The client sends SyncTodosRequest messages describing local changes, and
 // the server pushes back TodoEvent messages reflecting the resulting state.
 // The stream stays open until either side closes it.
+// (-- api-linter: core::0136::response-message-name=disabled
+//     aip.dev/not-precedent: Both streaming examples share the same event envelope. --)
+// (-- api-linter: core::0127::http-annotation=disabled
+//     aip.dev/not-precedent: Kratos uses this annotation to generate its WebSocket transport. --)
 func (c *TodoServiceHTTPClientImpl) SyncTodos(ctx context.Context, opts ...http.CallOption) (TodoService_SyncTodosClient, error) {
-	pattern := "/v1/todos/sync"
+	pattern := "/v1/todos:sync"
 	opts = append([]http.CallOption{
 		http.Accept("application/protojson"),
 		http.ContentType("application/protojson"),
@@ -430,7 +464,7 @@ func (c *TodoServiceHTTPClientImpl) SyncTodos(ctx context.Context, opts ...http.
 // INVALID_ARGUMENT if update_mask references unknown fields.
 func (c *TodoServiceHTTPClientImpl) UpdateTodo(ctx context.Context, in *UpdateTodoRequest, opts ...http.CallOption) (*Todo, error) {
 	var out Todo
-	pattern := "/v1/todos/update"
+	pattern := "/v1/{todo.name=projects/*/todos/*}"
 	path := http.BuildPath(pattern, in, http.WithQueryParams(), http.WithOmitFields("todo"))
 	opts = append([]http.CallOption{
 		http.Accept("application/protojson"),
@@ -438,18 +472,23 @@ func (c *TodoServiceHTTPClientImpl) UpdateTodo(ctx context.Context, in *UpdateTo
 		http.Operation(OperationTodoServiceUpdateTodo),
 		http.PathTemplate(pattern),
 	}, opts...)
-	err := c.cc.Invoke(ctx, "PUT", path, in.Todo, &out, opts...)
+	err := c.cc.Invoke(ctx, "PATCH", path, in.Todo, &out, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
-// WatchTodos WatchTodos opens a server-side stream that emits a TodoEvent for every
-// create, update, or delete that matches the supplied filter and ordering.
-// The stream remains open until the client cancels or the server terminates it.
+// WatchTodos WatchTodos sends an initial snapshot, then best-effort live changes.
+// Ordering and pagination apply only to the snapshot. Live events are sent
+// when either the before or after image matches the filter; clients must
+// remove items that no longer match. Duplicate/out-of-order events and gaps
+// are possible. Reconnect for a fresh snapshot; there is no resume cursor.
+// A slow consumer receives RESOURCE_EXHAUSTED and must reconnect.
+// (-- api-linter: core::0136::response-message-name=disabled
+//     aip.dev/not-precedent: Both streaming examples share the same event envelope. --)
 func (c *TodoServiceHTTPClientImpl) WatchTodos(ctx context.Context, in *WatchTodosRequest, opts ...http.CallOption) (TodoService_WatchTodosClient, error) {
-	pattern := "/v1/todos/watch"
+	pattern := "/v1/{parent=projects/*}/todos:watch"
 	path := http.BuildPath(pattern, in, http.WithQueryParams())
 	opts = append([]http.CallOption{
 		http.Accept("text/event-stream"),

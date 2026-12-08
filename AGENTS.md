@@ -39,10 +39,11 @@ owns the PO; `service` is a pass-through that converts at its boundary.
 | data    | PO   | DO ↔ PO           | DTO                     |
 
 - `service` imports `api/...` (DTO) and `biz` (DO). Never `data`.
-- `biz` imports `api/...` only for error reason enums. Never `service`,
+- `biz` imports `api/...` for error reason enums and generated resource-name value types. Never `service`,
   never `data`. The repo interface declared here is the inversion seam.
 - `data` imports `biz` to implement the repo interface. Never `service`,
-  never DTOs.
+  never DTOs. Generated resource-name value types from `api/...` are allowed;
+  protobuf requests, responses, and resource messages remain outside biz/data.
 - `cmd` is the only place that wires all layers via Wire.
 
 A change crossing these arrows the wrong way is a layering bug; fix the
@@ -71,8 +72,7 @@ design rather than add the import.
   the usecase, and the repo interface (`type <Resource>Repo interface`).
 - Owns typed errors built with `errors.NotFound` / `errors.BadRequest`
   plus the API error reason enum.
-- Owns `ListOption` helpers — `ListFilter`, `ListOrderBy`, `ListOffset`,
-  `ListLimit` — so callers compose queries without leaking storage
+- Owns `ListOption` helpers — `ListFilter`, `ListOrderBy`, `ListPage` — so callers compose queries without leaking storage
   primitives.
 
 **data (DO ↔ PO)**

@@ -21,25 +21,57 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// ErrorReason identifies an application error.
 type ErrorReason int32
 
 const (
-	ErrorReason_TODO_UNSPECIFIED      ErrorReason = 0
-	ErrorReason_TODO_NOT_FOUND        ErrorReason = 1
+	// Error reason unspecified.
+	ErrorReason_ERROR_REASON_UNSPECIFIED ErrorReason = 0
+	// Todo not found.
+	ErrorReason_TODO_NOT_FOUND ErrorReason = 1
+	// Todo invalid argument.
 	ErrorReason_TODO_INVALID_ARGUMENT ErrorReason = 2
+	// Todo storage failure.
+	ErrorReason_TODO_STORAGE_FAILURE ErrorReason = 3
+	// Todo watch overflow.
+	ErrorReason_TODO_WATCH_OVERFLOW ErrorReason = 4
+	// Todo watch closed.
+	ErrorReason_TODO_WATCH_CLOSED ErrorReason = 5
+	// Todo request id conflict.
+	ErrorReason_TODO_REQUEST_ID_CONFLICT ErrorReason = 6
+	// Request processing.
+	ErrorReason_REQUEST_PROCESSING ErrorReason = 7
+	// Request unknown.
+	ErrorReason_REQUEST_UNKNOWN ErrorReason = 8
+	// Idempotency unavailable.
+	ErrorReason_IDEMPOTENCY_UNAVAILABLE ErrorReason = 9
 )
 
 // Enum value maps for ErrorReason.
 var (
 	ErrorReason_name = map[int32]string{
-		0: "TODO_UNSPECIFIED",
+		0: "ERROR_REASON_UNSPECIFIED",
 		1: "TODO_NOT_FOUND",
 		2: "TODO_INVALID_ARGUMENT",
+		3: "TODO_STORAGE_FAILURE",
+		4: "TODO_WATCH_OVERFLOW",
+		5: "TODO_WATCH_CLOSED",
+		6: "TODO_REQUEST_ID_CONFLICT",
+		7: "REQUEST_PROCESSING",
+		8: "REQUEST_UNKNOWN",
+		9: "IDEMPOTENCY_UNAVAILABLE",
 	}
 	ErrorReason_value = map[string]int32{
-		"TODO_UNSPECIFIED":      0,
-		"TODO_NOT_FOUND":        1,
-		"TODO_INVALID_ARGUMENT": 2,
+		"ERROR_REASON_UNSPECIFIED": 0,
+		"TODO_NOT_FOUND":           1,
+		"TODO_INVALID_ARGUMENT":    2,
+		"TODO_STORAGE_FAILURE":     3,
+		"TODO_WATCH_OVERFLOW":      4,
+		"TODO_WATCH_CLOSED":        5,
+		"TODO_REQUEST_ID_CONFLICT": 6,
+		"REQUEST_PROCESSING":       7,
+		"REQUEST_UNKNOWN":          8,
+		"IDEMPOTENCY_UNAVAILABLE":  9,
 	}
 )
 
@@ -74,12 +106,19 @@ var File_todo_v1_error_reason_proto protoreflect.FileDescriptor
 
 const file_todo_v1_error_reason_proto_rawDesc = "" +
 	"\n" +
-	"\x1atodo/v1/error_reason.proto\x12\atodo.v1*R\n" +
-	"\vErrorReason\x12\x14\n" +
-	"\x10TODO_UNSPECIFIED\x10\x00\x12\x12\n" +
+	"\x1atodo/v1/error_reason.proto\x12\atodo.v1*\x8c\x02\n" +
+	"\vErrorReason\x12\x1c\n" +
+	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eTODO_NOT_FOUND\x10\x01\x12\x19\n" +
-	"\x15TODO_INVALID_ARGUMENT\x10\x02BJ\n" +
-	"\atodo.v1P\x01Z1github.com/go-kratos/kratos-layout/api/todo/v1;v1\xa2\x02\tAPITodoV1b\x06proto3"
+	"\x15TODO_INVALID_ARGUMENT\x10\x02\x12\x18\n" +
+	"\x14TODO_STORAGE_FAILURE\x10\x03\x12\x17\n" +
+	"\x13TODO_WATCH_OVERFLOW\x10\x04\x12\x15\n" +
+	"\x11TODO_WATCH_CLOSED\x10\x05\x12\x1c\n" +
+	"\x18TODO_REQUEST_ID_CONFLICT\x10\x06\x12\x16\n" +
+	"\x12REQUEST_PROCESSING\x10\a\x12\x13\n" +
+	"\x0fREQUEST_UNKNOWN\x10\b\x12\x1b\n" +
+	"\x17IDEMPOTENCY_UNAVAILABLE\x10\tBf\n" +
+	"\x11com.lwbio.todo.v1B\x10ErrorReasonProtoP\x01Z1github.com/go-kratos/kratos-layout/api/todo/v1;v1\xa2\x02\tAPITodoV1b\x06proto3"
 
 var (
 	file_todo_v1_error_reason_proto_rawDescOnce sync.Once

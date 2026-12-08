@@ -4,11 +4,30 @@ package todo.v1;
 
 option go_package = "github.com/go-kratos/kratos-layout/api/todo/v1;v1";
 option java_multiple_files = true;
-option java_package = "todo.v1";
+option java_outer_classname = "ErrorReasonProto";
+option java_package = "com.lwbio.todo.v1";
 option objc_class_prefix = "APITodoV1";
 
+// ErrorReason identifies an application error.
 enum ErrorReason {
-  TODO_UNSPECIFIED = 0;
+  // Error reason unspecified.
+  ERROR_REASON_UNSPECIFIED = 0;
+  // Todo not found.
   TODO_NOT_FOUND = 1;
+  // Todo invalid argument.
   TODO_INVALID_ARGUMENT = 2;
+  // Todo storage failure.
+  TODO_STORAGE_FAILURE = 3;
+  // Todo watch overflow.
+  TODO_WATCH_OVERFLOW = 4;
+  // Todo watch closed.
+  TODO_WATCH_CLOSED = 5;
+  // Todo request id conflict.
+  TODO_REQUEST_ID_CONFLICT = 6;
+  // Request processing.
+  REQUEST_PROCESSING = 7;
+  // Request unknown.
+  REQUEST_UNKNOWN = 8;
+  // Idempotency unavailable.
+  IDEMPOTENCY_UNAVAILABLE = 9;
 }

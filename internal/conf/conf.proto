@@ -1,13 +1,14 @@
 syntax = "proto3";
 package kratos.api;
 
-option go_package = "github.com/go-kratos/kratos-layout/internal/conf;conf";
-
 import "google/protobuf/duration.proto";
+
+option go_package = "github.com/go-kratos/kratos-layout/internal/conf;conf";
 
 message Bootstrap {
   Server server = 1;
   Data data = 2;
+  Service service = 3;
 }
 
 message Server {
@@ -21,8 +22,18 @@ message Server {
     string addr = 2;
     google.protobuf.Duration timeout = 3;
   }
+  message MCP {
+    // Disabled means no endpoint and no outbound gRPC connection.
+    bool enabled = 1;
+    // Dialable address; do not use the gRPC listener's wildcard address.
+    string grpc_target = 2;
+    // Deadline for a single MCP tool's upstream gRPC call.
+    google.protobuf.Duration timeout = 3;
+  }
+
   HTTP http = 1;
   GRPC grpc = 2;
+  MCP mcp = 3;
 }
 
 message Data {
@@ -33,7 +44,7 @@ message Data {
     string source = 2;
     // Log every generated statement. Development only.
     bool debug = 3;
-    // Create or update tables from the ent schema on startup. Leave false in
+    // Create or update tables from the GORM models on startup. Leave false in
     // production and apply migrations as a separate, reviewed step.
     bool auto_migrate = 4;
   }
@@ -43,6 +54,27 @@ message Data {
     google.protobuf.Duration read_timeout = 3;
     google.protobuf.Duration write_timeout = 4;
   }
+  message Messaging {
+    string url = 1;
+    string namespace = 2;
+    // Unique among live instances; stable across restarts for durable subscriptions.
+    string instance_id = 3;
+  }
+  Messaging messaging = 3;
   Database database = 1;
   Redis redis = 2;
+}
+
+// Outbound service clients are independent of the application's own listeners.
+message Service {
+  message Storage {
+    // Empty disables the client. Connections are established lazily.
+    string addr = 1;
+    google.protobuf.Duration timeout = 2;
+    google.protobuf.Duration transfer_timeout = 3;
+    string parent = 4;
+    // Explicit opt-in to plaintext for local development. Otherwise use TLS.
+    bool insecure = 5;
+  }
+  Storage storage = 1;
 }

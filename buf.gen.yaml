@@ -2,6 +2,10 @@ version: v2
 inputs:
   - directory: api
 plugins:
+  - local: ["go", "run", "./pkg/resourcename/cmd/protoc-gen-go-resourcename"]
+    out: api
+    strategy: all
+    opt: paths=source_relative
   - local: ["go", "run", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11"]
     out: api
     opt: paths=source_relative
@@ -17,3 +21,7 @@ plugins:
     opt:
       - fq_schema_naming=true
       - default_response=false
+  # Uses the tool directive and pinned fork replacement from go.mod.
+  - local: ["go", "tool", "protoc-gen-mcp"]
+    out: api
+    opt: paths=source_relative

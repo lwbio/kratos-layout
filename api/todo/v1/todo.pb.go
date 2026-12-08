@@ -7,6 +7,10 @@
 package v1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	_ "github.com/gdsoumya/protomcp/pkg/api/gen/protomcp/v1"
+	_ "github.com/go-kratos/kratos-layout/pkg/aip/aippb"
+	_ "github.com/go-kratos/kratos-layout/pkg/validate/validatepb"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -25,78 +29,77 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// TodoStatus is the lifecycle state of a todo item.
-type TodoStatus int32
+// Lifecycle state of the resource.
+type Todo_State int32
 
 const (
-	// Default value. Never returned by the server.
-	TodoStatus_TODO_STATUS_UNSPECIFIED TodoStatus = 0
-	// The item is live and appears in reads.
-	TodoStatus_TODO_STATUS_ACTIVE TodoStatus = 1
-	// The item has been soft-deleted: the record is retained by the server but no
-	// longer appears in GetTodo or ListTodos results.
-	TodoStatus_TODO_STATUS_DELETED TodoStatus = 2
+	// Unspecified state.
+	Todo_STATE_UNSPECIFIED Todo_State = 0
+	// The todo is active.
+	Todo_ACTIVE Todo_State = 1
+	// A deletion event tombstone; deleted todos cannot be read.
+	Todo_DELETED Todo_State = 2
 )
 
-// Enum value maps for TodoStatus.
+// Enum value maps for Todo_State.
 var (
-	TodoStatus_name = map[int32]string{
-		0: "TODO_STATUS_UNSPECIFIED",
-		1: "TODO_STATUS_ACTIVE",
-		2: "TODO_STATUS_DELETED",
+	Todo_State_name = map[int32]string{
+		0: "STATE_UNSPECIFIED",
+		1: "ACTIVE",
+		2: "DELETED",
 	}
-	TodoStatus_value = map[string]int32{
-		"TODO_STATUS_UNSPECIFIED": 0,
-		"TODO_STATUS_ACTIVE":      1,
-		"TODO_STATUS_DELETED":     2,
+	Todo_State_value = map[string]int32{
+		"STATE_UNSPECIFIED": 0,
+		"ACTIVE":            1,
+		"DELETED":           2,
 	}
 )
 
-func (x TodoStatus) Enum() *TodoStatus {
-	p := new(TodoStatus)
+func (x Todo_State) Enum() *Todo_State {
+	p := new(Todo_State)
 	*p = x
 	return p
 }
 
-func (x TodoStatus) String() string {
+func (x Todo_State) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (TodoStatus) Descriptor() protoreflect.EnumDescriptor {
+func (Todo_State) Descriptor() protoreflect.EnumDescriptor {
 	return file_todo_v1_todo_proto_enumTypes[0].Descriptor()
 }
 
-func (TodoStatus) Type() protoreflect.EnumType {
+func (Todo_State) Type() protoreflect.EnumType {
 	return &file_todo_v1_todo_proto_enumTypes[0]
 }
 
-func (x TodoStatus) Number() protoreflect.EnumNumber {
+func (x Todo_State) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use TodoStatus.Descriptor instead.
-func (TodoStatus) EnumDescriptor() ([]byte, []int) {
-	return file_todo_v1_todo_proto_rawDescGZIP(), []int{0}
+// Deprecated: Use Todo_State.Descriptor instead.
+func (Todo_State) EnumDescriptor() ([]byte, []int) {
+	return file_todo_v1_todo_proto_rawDescGZIP(), []int{0, 0}
 }
 
 // Todo is the canonical representation of a todo item.
 type Todo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Application-generated UUIDv7 identifier. Read-only on create.
-	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// Short human-readable title.
+	// Identifier. Resource name in the format projects/{project}/todos/{todo}. The ID is server-generated.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Short human-readable title: non-whitespace, at most 20 Unicode characters.
 	Title string `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	// Detailed description or notes for the todo item.
+	// Detailed description or notes: at most 200 Unicode characters; may be empty.
 	Content string `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
 	// Whether the todo item has been completed.
 	Completed bool `protobuf:"varint,4,opt,name=completed,proto3" json:"completed,omitempty"`
 	// Time at which the todo item was created. Server-assigned, read-only.
-	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	CreateTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// Time at which the todo item was last modified. Server-assigned, read-only.
-	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
 	// Lifecycle state. Server-assigned, read-only: call DeleteTodo to move an
-	// item to TODO_STATUS_DELETED.
-	Status        TodoStatus `protobuf:"varint,7,opt,name=status,proto3,enum=todo.v1.TodoStatus" json:"status,omitempty"`
+	// item to DELETED.
+	State         Todo_State `protobuf:"varint,7,opt,name=state,proto3,enum=todo.v1.Todo_State" json:"state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -131,9 +134,9 @@ func (*Todo) Descriptor() ([]byte, []int) {
 	return file_todo_v1_todo_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *Todo) GetId() string {
+func (x *Todo) GetName() string {
 	if x != nil {
-		return x.Id
+		return x.Name
 	}
 	return ""
 }
@@ -159,29 +162,29 @@ func (x *Todo) GetCompleted() bool {
 	return false
 }
 
-func (x *Todo) GetCreatedAt() *timestamppb.Timestamp {
+func (x *Todo) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.CreatedAt
+		return x.CreateTime
 	}
 	return nil
 }
 
-func (x *Todo) GetUpdatedAt() *timestamppb.Timestamp {
+func (x *Todo) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.UpdatedAt
+		return x.UpdateTime
 	}
 	return nil
 }
 
-func (x *Todo) GetStatus() TodoStatus {
+func (x *Todo) GetState() Todo_State {
 	if x != nil {
-		return x.Status
+		return x.State
 	}
-	return TodoStatus_TODO_STATUS_UNSPECIFIED
+	return Todo_STATE_UNSPECIFIED
 }
 
-// TodoSet is a paginated collection of todo items returned by ListTodos.
-type TodoSet struct {
+// ListTodosResponse is a paginated collection of todo items returned by ListTodos.
+type ListTodosResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The page of todo items in the order requested by ListTodosRequest.order_by.
 	Todos []*Todo `protobuf:"bytes,1,rep,name=todos,proto3" json:"todos,omitempty"`
@@ -192,20 +195,20 @@ type TodoSet struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TodoSet) Reset() {
-	*x = TodoSet{}
+func (x *ListTodosResponse) Reset() {
+	*x = ListTodosResponse{}
 	mi := &file_todo_v1_todo_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TodoSet) String() string {
+func (x *ListTodosResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TodoSet) ProtoMessage() {}
+func (*ListTodosResponse) ProtoMessage() {}
 
-func (x *TodoSet) ProtoReflect() protoreflect.Message {
+func (x *ListTodosResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_todo_v1_todo_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -217,19 +220,19 @@ func (x *TodoSet) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TodoSet.ProtoReflect.Descriptor instead.
-func (*TodoSet) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListTodosResponse.ProtoReflect.Descriptor instead.
+func (*ListTodosResponse) Descriptor() ([]byte, []int) {
 	return file_todo_v1_todo_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *TodoSet) GetTodos() []*Todo {
+func (x *ListTodosResponse) GetTodos() []*Todo {
 	if x != nil {
 		return x.Todos
 	}
 	return nil
 }
 
-func (x *TodoSet) GetNextPageToken() string {
+func (x *ListTodosResponse) GetNextPageToken() string {
 	if x != nil {
 		return x.NextPageToken
 	}
@@ -237,11 +240,23 @@ func (x *TodoSet) GetNextPageToken() string {
 }
 
 // CreateTodoRequest is the input for TodoService.CreateTodo.
+// (-- api-linter: core::0133::request-id-field=disabled
+//
+//	aip.dev/not-precedent: This data-plane example permits identical records and
+//	uses server-assigned IDs; it is not intended for declarative clients. --)
 type CreateTodoRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The todo item to create. The id, created_at, and updated_at fields are
+	// Required. Parent project, for example projects/default.
+	Parent string `protobuf:"bytes,3,opt,name=parent,proto3" json:"parent,omitempty"`
+	// The todo item to create. The name, create_time, and update_time fields are
 	// ignored on input and populated by the server in the response.
-	Todo          *Todo `protobuf:"bytes,1,opt,name=todo,proto3" json:"todo,omitempty"`
+	Todo *Todo `protobuf:"bytes,1,opt,name=todo,proto3" json:"todo,omitempty"`
+	// Optional UUIDv4. Retry the same operation and arguments.
+	// Successful results are retained for 24 hours within the configured backend.
+	// Default Redis mode can return REQUEST_PROCESSING or REQUEST_UNKNOWN; these
+	// do not authorize re-execution. Records expire; there is no permanent guarantee.
+	// Conflicting reuse is INVALID_ARGUMENT. Without an ID, retries may execute again.
+	RequestId     string `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -276,6 +291,13 @@ func (*CreateTodoRequest) Descriptor() ([]byte, []int) {
 	return file_todo_v1_todo_proto_rawDescGZIP(), []int{2}
 }
 
+func (x *CreateTodoRequest) GetParent() string {
+	if x != nil {
+		return x.Parent
+	}
+	return ""
+}
+
 func (x *CreateTodoRequest) GetTodo() *Todo {
 	if x != nil {
 		return x.Todo
@@ -283,11 +305,18 @@ func (x *CreateTodoRequest) GetTodo() *Todo {
 	return nil
 }
 
+func (x *CreateTodoRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
 // GetTodoRequest is the input for TodoService.GetTodo.
 type GetTodoRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Unique identifier of the todo item to retrieve.
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Required. Resource name of the todo, in the format projects/{project}/todos/{todo}.
+	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -322,9 +351,9 @@ func (*GetTodoRequest) Descriptor() ([]byte, []int) {
 	return file_todo_v1_todo_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *GetTodoRequest) GetId() string {
+func (x *GetTodoRequest) GetName() string {
 	if x != nil {
-		return x.Id
+		return x.Name
 	}
 	return ""
 }
@@ -332,28 +361,30 @@ func (x *GetTodoRequest) GetId() string {
 // ListTodosRequest is the input for TodoService.ListTodos.
 type ListTodosRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
+	// Required. Parent project, for example projects/default. Use projects/- to
+	// list all projects in the database. Results use canonical resource names.
+	Parent string `protobuf:"bytes,5,opt,name=parent,proto3" json:"parent,omitempty"`
 	// Optional. Maximum number of todo items to return in a single page.
-	// The server may apply a default and a maximum when unset or out of range.
+	// Zero uses the default 20. Values above 100 are coerced to 100; negatives are rejected.
 	PageSize int32 `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// Optional. Token from a previous response's next_page_token used to fetch
 	// the next page. Leave empty to request the first page.
 	PageToken string `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	// Optional. The standard list filter.
 	// Supported fields:
-	//   - `title` (i.e. `title:"bug"`)
-	//   - `content` (i.e. `content:"docs"`)
-	//   - `completed` (i.e. `completed` or `NOT completed`)
-	//   - `created_at` range (i.e. `created_at>="2026-01-01T00:00:00Z"`)
+	//    * `title` (i.e. `title:"bug"`)
+	//    * `content` (i.e. `content:"docs"`)
+	//    * `completed` (i.e. `completed` or `NOT completed`)
+	//    * `create_time` range (i.e. `create_time>="2026-01-01T00:00:00Z"`)
 	Filter string `protobuf:"bytes,3,opt,name=filter,proto3" json:"filter,omitempty"`
 	// Optional. A comma-separated list of fields to order by.
 	// Supported fields:
-	//   - `id`
-	//   - `title`
-	//   - `created_at`
-	//   - `updated_at`
-	//
-	// Append ` desc` to a field for descending order, e.g. `created_at desc`.
+	//    * `title`
+	//    * `create_time`
+	//    * `update_time`
+	// Append ` desc` to a field for descending order, e.g. `create_time desc`.
 	// Defaults to ascending order when no direction is supplied.
+	// Explicit ordering is not supported when parent is projects/-.
 	OrderBy       string `protobuf:"bytes,4,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -389,6 +420,13 @@ func (*ListTodosRequest) Descriptor() ([]byte, []int) {
 	return file_todo_v1_todo_proto_rawDescGZIP(), []int{4}
 }
 
+func (x *ListTodosRequest) GetParent() string {
+	if x != nil {
+		return x.Parent
+	}
+	return ""
+}
+
 func (x *ListTodosRequest) GetPageSize() int32 {
 	if x != nil {
 		return x.PageSize
@@ -420,12 +458,19 @@ func (x *ListTodosRequest) GetOrderBy() string {
 // UpdateTodoRequest is the input for TodoService.UpdateTodo.
 type UpdateTodoRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The todo carrying the new field values. todo.id identifies the target
+	// The todo carrying the new field values. todo.name identifies the target
 	// record and must be set.
 	Todo *Todo `protobuf:"bytes,1,opt,name=todo,proto3" json:"todo,omitempty"`
 	// Set of field paths in todo to overwrite. Fields not listed are left
-	// unchanged. Use a single path of `*` to replace every mutable field.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// unchanged. Omit to infer populated fields; an explicit empty mask is a no-op.
+	// Use a single path of `*` to replace every mutable field. Output-only fields are ignored.
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Optional UUIDv4. Retry the same operation and arguments.
+	// Successful results are retained for 24 hours within the configured backend.
+	// Default Redis mode can return REQUEST_PROCESSING or REQUEST_UNKNOWN; these
+	// do not authorize re-execution. Records expire; there is no permanent guarantee.
+	// Conflicting reuse is INVALID_ARGUMENT. Without an ID, retries may execute again.
+	RequestId     string `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -474,11 +519,24 @@ func (x *UpdateTodoRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *UpdateTodoRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
 // DeleteTodoRequest is the input for TodoService.DeleteTodo.
 type DeleteTodoRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Unique identifier of the todo item to delete.
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Required. Resource name of the todo, in the format projects/{project}/todos/{todo}.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Optional UUIDv4. Retry the same operation and arguments.
+	// Successful results are retained for 24 hours within the configured backend.
+	// Default Redis mode can return REQUEST_PROCESSING or REQUEST_UNKNOWN; these
+	// do not authorize re-execution. Records expire; there is no permanent guarantee.
+	// Conflicting reuse is INVALID_ARGUMENT. Without an ID, retries may execute again.
+	RequestId     string `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -513,9 +571,16 @@ func (*DeleteTodoRequest) Descriptor() ([]byte, []int) {
 	return file_todo_v1_todo_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *DeleteTodoRequest) GetId() string {
+func (x *DeleteTodoRequest) GetName() string {
 	if x != nil {
-		return x.Id
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DeleteTodoRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
 	}
 	return ""
 }
@@ -524,8 +589,10 @@ func (x *DeleteTodoRequest) GetId() string {
 // It selects which todo items the resulting event stream observes.
 type WatchTodosRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
+	// Required. Parent project, for example projects/default.
+	Parent string `protobuf:"bytes,5,opt,name=parent,proto3" json:"parent,omitempty"`
 	// Optional. Maximum number of todo items returned in the initial snapshot
-	// before live events begin streaming.
+	// before live events begin streaming. Zero uses 20; values above 100 are coerced to 100.
 	PageSize int32 `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// Optional. Page token used to resume from a prior snapshot.
 	PageToken string `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
@@ -567,6 +634,13 @@ func (*WatchTodosRequest) Descriptor() ([]byte, []int) {
 	return file_todo_v1_todo_proto_rawDescGZIP(), []int{7}
 }
 
+func (x *WatchTodosRequest) GetParent() string {
+	if x != nil {
+		return x.Parent
+	}
+	return ""
+}
+
 func (x *WatchTodosRequest) GetPageSize() int32 {
 	if x != nil {
 		return x.PageSize
@@ -595,37 +669,43 @@ func (x *WatchTodosRequest) GetOrderBy() string {
 	return ""
 }
 
-// SyncTodoRequest is a single client message in the SyncTodos bidirectional
+// SyncTodosRequest is a single client message in the SyncTodos bidirectional
 // stream. The action field selects which operation to perform on the server.
-type SyncTodoRequest struct {
+type SyncTodosRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
+	// Required for create. Parent project, for example projects/default.
+	Parent string `protobuf:"bytes,6,opt,name=parent,proto3" json:"parent,omitempty"`
 	// The operation to perform. One of `create`, `update`, or `delete`.
 	Action string `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
 	// Payload for `create` and `update` actions. Ignored for `delete`.
 	Todo *Todo `protobuf:"bytes,2,opt,name=todo,proto3" json:"todo,omitempty"`
-	// Identifier of the target todo. Required for `delete` and `update`.
-	Id string `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
+	// Resource name used by `delete`; falls back to todo.name when omitted.
+	// The `update` action uses todo.name.
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// Field mask used by `update` actions to limit which fields are overwritten.
 	// Ignored for `create` and `delete`.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,4,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,4,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Optional UUIDv4. Sync commands do not deduplicate by this ID.
+	// Repeated commands execute independently.
+	RequestId     string `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SyncTodoRequest) Reset() {
-	*x = SyncTodoRequest{}
+func (x *SyncTodosRequest) Reset() {
+	*x = SyncTodosRequest{}
 	mi := &file_todo_v1_todo_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SyncTodoRequest) String() string {
+func (x *SyncTodosRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SyncTodoRequest) ProtoMessage() {}
+func (*SyncTodosRequest) ProtoMessage() {}
 
-func (x *SyncTodoRequest) ProtoReflect() protoreflect.Message {
+func (x *SyncTodosRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_todo_v1_todo_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -637,50 +717,67 @@ func (x *SyncTodoRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SyncTodoRequest.ProtoReflect.Descriptor instead.
-func (*SyncTodoRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use SyncTodosRequest.ProtoReflect.Descriptor instead.
+func (*SyncTodosRequest) Descriptor() ([]byte, []int) {
 	return file_todo_v1_todo_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *SyncTodoRequest) GetAction() string {
+func (x *SyncTodosRequest) GetParent() string {
+	if x != nil {
+		return x.Parent
+	}
+	return ""
+}
+
+func (x *SyncTodosRequest) GetAction() string {
 	if x != nil {
 		return x.Action
 	}
 	return ""
 }
 
-func (x *SyncTodoRequest) GetTodo() *Todo {
+func (x *SyncTodosRequest) GetTodo() *Todo {
 	if x != nil {
 		return x.Todo
 	}
 	return nil
 }
 
-func (x *SyncTodoRequest) GetId() string {
+func (x *SyncTodosRequest) GetName() string {
 	if x != nil {
-		return x.Id
+		return x.Name
 	}
 	return ""
 }
 
-func (x *SyncTodoRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+func (x *SyncTodosRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
 	}
 	return nil
 }
 
+func (x *SyncTodosRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
 // TodoEvent is a server-sent message describing a change to a todo item.
 // It is emitted by both WatchTodos and SyncTodos streams.
 type TodoEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The change that occurred. One of `created`, `updated`, or `deleted`.
+	// The change that occurred: `snapshot`, `created`, `updated`, or `deleted`.
 	Action string `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
-	// The todo item after the change. For `deleted` events only the id field
+	// The todo item after the change. For `deleted` events only the name field
 	// is guaranteed to be populated.
 	Todo *Todo `protobuf:"bytes,2,opt,name=todo,proto3" json:"todo,omitempty"`
 	// Time at which the change was observed by the server.
-	EventTime     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=event_time,json=eventTime,proto3" json:"event_time,omitempty"`
+	EventTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=event_time,json=eventTime,proto3" json:"event_time,omitempty"`
+	// Stable message identity for live Watch events, useful for deduplication.
+	// Empty for snapshots and SyncTodos echoes. It is not a resume cursor.
+	EventId       string `protobuf:"bytes,4,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -736,75 +833,109 @@ func (x *TodoEvent) GetEventTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *TodoEvent) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
 var File_todo_v1_todo_proto protoreflect.FileDescriptor
 
 const file_todo_v1_todo_proto_rawDesc = "" +
 	"\n" +
-	"\x12todo/v1/todo.proto\x12\atodo.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x87\x02\n" +
-	"\x04Todo\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
-	"\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n" +
-	"\acontent\x18\x03 \x01(\tR\acontent\x12\x1c\n" +
-	"\tcompleted\x18\x04 \x01(\bR\tcompleted\x129\n" +
+	"\x12todo/v1/todo.proto\x12\atodo.v1\x1a\x0eaip/list.proto\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x17google/api/client.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x19google/api/resource.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dprotomcp/v1/annotations.proto\x1a\x17validate/validate.proto\"\xc7\x03\n" +
+	"\x04Todo\x12\x18\n" +
+	"\x04name\x18\x01 \x01(\tB\x04\xe2A\x01\bR\x04name\x12!\n" +
+	"\x05title\x18\x02 \x01(\tB\v\xe2A\x01\x01\xbaH\x04r\x02\x18\x14R\x05title\x12&\n" +
+	"\acontent\x18\x03 \x01(\tB\f\xe2A\x01\x01\xbaH\x05r\x03\x18\xc8\x01R\acontent\x12\"\n" +
+	"\tcompleted\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\tcompleted\x12A\n" +
+	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
+	"createTime\x12A\n" +
+	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
+	"updateTime\x12/\n" +
+	"\x05state\x18\a \x01(\x0e2\x13.todo.v1.Todo.StateB\x04\xe2A\x01\x03R\x05state\"7\n" +
+	"\x05State\x12\x15\n" +
+	"\x11STATE_UNSPECIFIED\x10\x00\x12\n" +
 	"\n" +
-	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
-	"\n" +
-	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12+\n" +
-	"\x06status\x18\a \x01(\x0e2\x13.todo.v1.TodoStatusR\x06status\"V\n" +
-	"\aTodoSet\x12#\n" +
+	"\x06ACTIVE\x10\x01\x12\v\n" +
+	"\aDELETED\x10\x02:F\xeaAC\n" +
+	"\x13todo.lwbio.com/Todo\x12\x1fprojects/{project}/todos/{todo}*\x05todos2\x04todo\"`\n" +
+	"\x11ListTodosResponse\x12#\n" +
 	"\x05todos\x18\x01 \x03(\v2\r.todo.v1.TodoR\x05todos\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\";\n" +
-	"\x11CreateTodoRequest\x12&\n" +
-	"\x04todo\x18\x01 \x01(\v2\r.todo.v1.TodoB\x03\xe0A\x02R\x04todo\"%\n" +
-	"\x0eGetTodoRequest\x12\x13\n" +
-	"\x02id\x18\x01 \x01(\tB\x03\xe0A\x02R\x02id\"\x81\x01\n" +
-	"\x10ListTodosRequest\x12\x1b\n" +
-	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xde\x01\n" +
+	"\x11CreateTodoRequest\x12h\n" +
+	"\x06parent\x18\x03 \x01(\tBP\xe2A\x01\x02\xfaA\x18\n" +
+	"\x16todo.lwbio.com/Project\xbaH.r,2*^projects/[a-z]([a-z0-9-]{0,61}[a-z0-9])?$R\x06parent\x12'\n" +
+	"\x04todo\x18\x01 \x01(\v2\r.todo.v1.TodoB\x04\xe2A\x01\x02R\x04todo\x126\n" +
 	"\n" +
-	"page_token\x18\x02 \x01(\tR\tpageToken\x12\x16\n" +
-	"\x06filter\x18\x03 \x01(\tR\x06filter\x12\x19\n" +
-	"\border_by\x18\x04 \x01(\tR\aorderBy\"}\n" +
-	"\x11UpdateTodoRequest\x12&\n" +
-	"\x04todo\x18\x01 \x01(\v2\r.todo.v1.TodoB\x03\xe0A\x02R\x04todo\x12@\n" +
-	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x03\xe0A\x02R\n" +
-	"updateMask\"(\n" +
-	"\x11DeleteTodoRequest\x12\x13\n" +
-	"\x02id\x18\x01 \x01(\tB\x03\xe0A\x02R\x02id\"\x82\x01\n" +
-	"\x11WatchTodosRequest\x12\x1b\n" +
-	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"request_id\x18\x02 \x01(\tB\x17\xe2A\x01\x01\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\trequestId\"B\n" +
+	"\x0eGetTodoRequest\x120\n" +
+	"\x04name\x18\x01 \x01(\tB\x1c\xe2A\x01\x02\xfaA\x15\n" +
+	"\x13todo.lwbio.com/TodoR\x04name\"\x88\x03\n" +
+	"\x10ListTodosRequest\x12l\n" +
+	"\x06parent\x18\x05 \x01(\tBT\xe2A\x01\x02\xfaA\x18\n" +
+	"\x16todo.lwbio.com/Project\xbaH2r02.^projects/(-|[a-z]([a-z0-9-]{0,61}[a-z0-9])?)$R\x06parent\x12(\n" +
+	"\tpage_size\x18\x01 \x01(\x05B\v\xe2A\x01\x01\xbaH\x04\x1a\x02(\x00R\bpageSize\x12#\n" +
 	"\n" +
-	"page_token\x18\x02 \x01(\tR\tpageToken\x12\x16\n" +
-	"\x06filter\x18\x03 \x01(\tR\x06filter\x12\x19\n" +
-	"\border_by\x18\x04 \x01(\tR\aorderBy\"\x99\x01\n" +
-	"\x0fSyncTodoRequest\x12\x16\n" +
-	"\x06action\x18\x01 \x01(\tR\x06action\x12!\n" +
-	"\x04todo\x18\x02 \x01(\v2\r.todo.v1.TodoR\x04todo\x12\x0e\n" +
-	"\x02id\x18\x03 \x01(\tR\x02id\x12;\n" +
-	"\vupdate_mask\x18\x04 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"\x81\x01\n" +
+	"page_token\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\x12c\n" +
+	"\x06filter\x18\x03 \x01(\tBK\xe2A\x01\x01¦\x1dC\n" +
+	"\ftodo.v1.Todo\x12\x05title\x12\acontent\x12\tcompleted\x12\vcreate_time\x12\vupdate_timeR\x06filter\x12R\n" +
+	"\border_by\x18\x04 \x01(\tB7\xe2A\x01\x01ʦ\x1d/\n" +
+	"\ftodo.v1.Todo\x12\x05title\x12\vcreate_time\x12\vupdate_timeR\aorderBy\"\xdc\x01\n" +
+	"\x11UpdateTodoRequest\x12'\n" +
+	"\x04todo\x18\x01 \x01(\v2\r.todo.v1.TodoB\x04\xe2A\x01\x02R\x04todo\x12f\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB)\xe2A\x01\x01\xb2\xa6\x1d!\n" +
+	"\x04todo\x12\x05title\x12\acontent\x12\tcompletedR\n" +
+	"updateMask\x126\n" +
+	"\n" +
+	"request_id\x18\x03 \x01(\tB\x17\xe2A\x01\x01\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\trequestId\"}\n" +
+	"\x11DeleteTodoRequest\x120\n" +
+	"\x04name\x18\x01 \x01(\tB\x1c\xe2A\x01\x02\xfaA\x15\n" +
+	"\x13todo.lwbio.com/TodoR\x04name\x126\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tB\x17\xe2A\x01\x01\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\trequestId\"\x85\x03\n" +
+	"\x11WatchTodosRequest\x12h\n" +
+	"\x06parent\x18\x05 \x01(\tBP\xe2A\x01\x02\xfaA\x18\n" +
+	"\x16todo.lwbio.com/Project\xbaH.r,2*^projects/[a-z]([a-z0-9-]{0,61}[a-z0-9])?$R\x06parent\x12(\n" +
+	"\tpage_size\x18\x01 \x01(\x05B\v\xe2A\x01\x01\xbaH\x04\x1a\x02(\x00R\bpageSize\x12#\n" +
+	"\n" +
+	"page_token\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\x12c\n" +
+	"\x06filter\x18\x03 \x01(\tBK\xe2A\x01\x01¦\x1dC\n" +
+	"\ftodo.v1.Todo\x12\x05title\x12\acontent\x12\tcompleted\x12\vcreate_time\x12\vupdate_timeR\x06filter\x12R\n" +
+	"\border_by\x18\x04 \x01(\tB7\xe2A\x01\x01ʦ\x1d/\n" +
+	"\ftodo.v1.Todo\x12\x05title\x12\vcreate_time\x12\vupdate_timeR\aorderBy\"\xfb\x02\n" +
+	"\x10SyncTodosRequest\x12k\n" +
+	"\x06parent\x18\x06 \x01(\tBS\xe2A\x01\x01\xfaA\x18\n" +
+	"\x16todo.lwbio.com/Project\xbaH1\xd8\x01\x01r,2*^projects/[a-z]([a-z0-9-]{0,61}[a-z0-9])?$R\x06parent\x12\x1c\n" +
+	"\x06action\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06action\x12+\n" +
+	"\x04todo\x18\x02 \x01(\v2\r.todo.v1.TodoB\b\xe2A\x01\x01\xb8\xa6\x1d\x01R\x04todo\x120\n" +
+	"\x04name\x18\x03 \x01(\tB\x1c\xe2A\x01\x01\xfaA\x15\n" +
+	"\x13todo.lwbio.com/TodoR\x04name\x12E\n" +
+	"\vupdate_mask\x18\x04 \x01(\v2\x1a.google.protobuf.FieldMaskB\b\xe2A\x01\x01\xb8\xa6\x1d\x01R\n" +
+	"updateMask\x126\n" +
+	"\n" +
+	"request_id\x18\x05 \x01(\tB\x17\xe2A\x01\x01\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\trequestId\"\x9c\x01\n" +
 	"\tTodoEvent\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12!\n" +
 	"\x04todo\x18\x02 \x01(\v2\r.todo.v1.TodoR\x04todo\x129\n" +
 	"\n" +
-	"event_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\teventTime*Z\n" +
+	"event_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\teventTime\x12\x19\n" +
+	"\bevent_id\x18\x04 \x01(\tR\aeventId2\xc0\x06\n" +
+	"\vTodoService\x12v\n" +
 	"\n" +
-	"TodoStatus\x12\x1b\n" +
-	"\x17TODO_STATUS_UNSPECIFIED\x10\x00\x12\x16\n" +
-	"\x12TODO_STATUS_ACTIVE\x10\x01\x12\x17\n" +
-	"\x13TODO_STATUS_DELETED\x10\x022\xe9\x04\n" +
-	"\vTodoService\x12W\n" +
+	"CreateTodo\x12\x1a.todo.v1.CreateTodoRequest\x1a\r.todo.v1.Todo\"=\xdaA\vparent,todo\x8a\xb5\x18\x00\x82\xd3\xe4\x93\x02%:\x04todo\"\x1d/v1/{parent=projects/*}/todos\x12z\n" +
+	"\tListTodos\x12\x19.todo.v1.ListTodosRequest\x1a\x1a.todo.v1.ListTodosResponse\"6\xdaA\x06parent\x8a\xb5\x18\x04 \x01(\x01\x82\xd3\xe4\x93\x02\x1f\x12\x1d/v1/{parent=projects/*}/todos\x12k\n" +
 	"\n" +
-	"CreateTodo\x12\x1a.todo.v1.CreateTodoRequest\x1a\r.todo.v1.Todo\"\x1e\x82\xd3\xe4\x93\x02\x18:\x04todo\"\x10/v1/todos/create\x12P\n" +
-	"\tListTodos\x12\x19.todo.v1.ListTodosRequest\x1a\x10.todo.v1.TodoSet\"\x16\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/todos/list\x12I\n" +
-	"\aGetTodo\x12\x17.todo.v1.GetTodoRequest\x1a\r.todo.v1.Todo\"\x16\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/todos/{id}\x12W\n" +
+	"WatchTodos\x12\x1a.todo.v1.WatchTodosRequest\x1a\x12.todo.v1.TodoEvent\"+\x82\xd3\xe4\x93\x02%\x12#/v1/{parent=projects/*}/todos:watch0\x01\x12Y\n" +
+	"\tSyncTodos\x12\x19.todo.v1.SyncTodosRequest\x1a\x12.todo.v1.TodoEvent\"\x19\x82\xd3\xe4\x93\x02\x13:\x01*\"\x0e/v1/todos:sync(\x010\x01\x12g\n" +
+	"\aGetTodo\x12\x17.todo.v1.GetTodoRequest\x1a\r.todo.v1.Todo\"4\xdaA\x04name\x8a\xb5\x18\x04 \x01(\x01\x82\xd3\xe4\x93\x02\x1f\x12\x1d/v1/{name=projects/*/todos/*}\x12\x82\x01\n" +
 	"\n" +
-	"WatchTodos\x12\x1a.todo.v1.WatchTodosRequest\x1a\x12.todo.v1.TodoEvent\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/todos/watch0\x01\x12W\n" +
+	"UpdateTodo\x12\x1a.todo.v1.UpdateTodoRequest\x1a\r.todo.v1.Todo\"I\xdaA\x10todo,update_mask\x8a\xb5\x18\x020\x01\x82\xd3\xe4\x93\x02*:\x04todo2\"/v1/{todo.name=projects/*/todos/*}\x12t\n" +
 	"\n" +
-	"UpdateTodo\x12\x1a.todo.v1.UpdateTodoRequest\x1a\r.todo.v1.Todo\"\x1e\x82\xd3\xe4\x93\x02\x18:\x04todo\x1a\x10/v1/todos/update\x12X\n" +
-	"\n" +
-	"DeleteTodo\x12\x1a.todo.v1.DeleteTodoRequest\x1a\x16.google.protobuf.Empty\"\x16\x82\xd3\xe4\x93\x02\x10*\x0e/v1/todos/{id}\x12X\n" +
-	"\tSyncTodos\x12\x18.todo.v1.SyncTodoRequest\x1a\x12.todo.v1.TodoEvent\"\x19\x82\xd3\xe4\x93\x02\x13:\x01*\"\x0e/v1/todos/sync(\x010\x01BZ\n" +
-	"\x18io.grpc.examples.todo.v1B\tTodoProtoP\x01Z1github.com/go-kratos/kratos-layout/api/todo/v1;v1b\x06proto3"
+	"DeleteTodo\x12\x1a.todo.v1.DeleteTodoRequest\x1a\x16.google.protobuf.Empty\"2\xdaA\x04name\x8a\xb5\x18\x020\x01\x82\xd3\xe4\x93\x02\x1f*\x1d/v1/{name=projects/*/todos/*}\x1a\x11\xcaA\x0etodo.lwbio.comB\x95\x01\xeaA?\n" +
+	"\x16todo.lwbio.com/Project\x12\x12projects/{project}*\bprojects2\aproject\n" +
+	"\x11com.lwbio.todo.v1B\tTodoProtoP\x01Z1github.com/go-kratos/kratos-layout/api/todo/v1;v1b\x06proto3"
 
 var (
 	file_todo_v1_todo_proto_rawDescOnce sync.Once
@@ -821,47 +952,47 @@ func file_todo_v1_todo_proto_rawDescGZIP() []byte {
 var file_todo_v1_todo_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_todo_v1_todo_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_todo_v1_todo_proto_goTypes = []any{
-	(TodoStatus)(0),               // 0: todo.v1.TodoStatus
+	(Todo_State)(0),               // 0: todo.v1.Todo.State
 	(*Todo)(nil),                  // 1: todo.v1.Todo
-	(*TodoSet)(nil),               // 2: todo.v1.TodoSet
+	(*ListTodosResponse)(nil),     // 2: todo.v1.ListTodosResponse
 	(*CreateTodoRequest)(nil),     // 3: todo.v1.CreateTodoRequest
 	(*GetTodoRequest)(nil),        // 4: todo.v1.GetTodoRequest
 	(*ListTodosRequest)(nil),      // 5: todo.v1.ListTodosRequest
 	(*UpdateTodoRequest)(nil),     // 6: todo.v1.UpdateTodoRequest
 	(*DeleteTodoRequest)(nil),     // 7: todo.v1.DeleteTodoRequest
 	(*WatchTodosRequest)(nil),     // 8: todo.v1.WatchTodosRequest
-	(*SyncTodoRequest)(nil),       // 9: todo.v1.SyncTodoRequest
+	(*SyncTodosRequest)(nil),      // 9: todo.v1.SyncTodosRequest
 	(*TodoEvent)(nil),             // 10: todo.v1.TodoEvent
 	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
 	(*fieldmaskpb.FieldMask)(nil), // 12: google.protobuf.FieldMask
 	(*emptypb.Empty)(nil),         // 13: google.protobuf.Empty
 }
 var file_todo_v1_todo_proto_depIdxs = []int32{
-	11, // 0: todo.v1.Todo.created_at:type_name -> google.protobuf.Timestamp
-	11, // 1: todo.v1.Todo.updated_at:type_name -> google.protobuf.Timestamp
-	0,  // 2: todo.v1.Todo.status:type_name -> todo.v1.TodoStatus
-	1,  // 3: todo.v1.TodoSet.todos:type_name -> todo.v1.Todo
+	11, // 0: todo.v1.Todo.create_time:type_name -> google.protobuf.Timestamp
+	11, // 1: todo.v1.Todo.update_time:type_name -> google.protobuf.Timestamp
+	0,  // 2: todo.v1.Todo.state:type_name -> todo.v1.Todo.State
+	1,  // 3: todo.v1.ListTodosResponse.todos:type_name -> todo.v1.Todo
 	1,  // 4: todo.v1.CreateTodoRequest.todo:type_name -> todo.v1.Todo
 	1,  // 5: todo.v1.UpdateTodoRequest.todo:type_name -> todo.v1.Todo
 	12, // 6: todo.v1.UpdateTodoRequest.update_mask:type_name -> google.protobuf.FieldMask
-	1,  // 7: todo.v1.SyncTodoRequest.todo:type_name -> todo.v1.Todo
-	12, // 8: todo.v1.SyncTodoRequest.update_mask:type_name -> google.protobuf.FieldMask
+	1,  // 7: todo.v1.SyncTodosRequest.todo:type_name -> todo.v1.Todo
+	12, // 8: todo.v1.SyncTodosRequest.update_mask:type_name -> google.protobuf.FieldMask
 	1,  // 9: todo.v1.TodoEvent.todo:type_name -> todo.v1.Todo
 	11, // 10: todo.v1.TodoEvent.event_time:type_name -> google.protobuf.Timestamp
 	3,  // 11: todo.v1.TodoService.CreateTodo:input_type -> todo.v1.CreateTodoRequest
 	5,  // 12: todo.v1.TodoService.ListTodos:input_type -> todo.v1.ListTodosRequest
-	4,  // 13: todo.v1.TodoService.GetTodo:input_type -> todo.v1.GetTodoRequest
-	8,  // 14: todo.v1.TodoService.WatchTodos:input_type -> todo.v1.WatchTodosRequest
-	6,  // 15: todo.v1.TodoService.UpdateTodo:input_type -> todo.v1.UpdateTodoRequest
-	7,  // 16: todo.v1.TodoService.DeleteTodo:input_type -> todo.v1.DeleteTodoRequest
-	9,  // 17: todo.v1.TodoService.SyncTodos:input_type -> todo.v1.SyncTodoRequest
+	8,  // 13: todo.v1.TodoService.WatchTodos:input_type -> todo.v1.WatchTodosRequest
+	9,  // 14: todo.v1.TodoService.SyncTodos:input_type -> todo.v1.SyncTodosRequest
+	4,  // 15: todo.v1.TodoService.GetTodo:input_type -> todo.v1.GetTodoRequest
+	6,  // 16: todo.v1.TodoService.UpdateTodo:input_type -> todo.v1.UpdateTodoRequest
+	7,  // 17: todo.v1.TodoService.DeleteTodo:input_type -> todo.v1.DeleteTodoRequest
 	1,  // 18: todo.v1.TodoService.CreateTodo:output_type -> todo.v1.Todo
-	2,  // 19: todo.v1.TodoService.ListTodos:output_type -> todo.v1.TodoSet
-	1,  // 20: todo.v1.TodoService.GetTodo:output_type -> todo.v1.Todo
-	10, // 21: todo.v1.TodoService.WatchTodos:output_type -> todo.v1.TodoEvent
-	1,  // 22: todo.v1.TodoService.UpdateTodo:output_type -> todo.v1.Todo
-	13, // 23: todo.v1.TodoService.DeleteTodo:output_type -> google.protobuf.Empty
-	10, // 24: todo.v1.TodoService.SyncTodos:output_type -> todo.v1.TodoEvent
+	2,  // 19: todo.v1.TodoService.ListTodos:output_type -> todo.v1.ListTodosResponse
+	10, // 20: todo.v1.TodoService.WatchTodos:output_type -> todo.v1.TodoEvent
+	10, // 21: todo.v1.TodoService.SyncTodos:output_type -> todo.v1.TodoEvent
+	1,  // 22: todo.v1.TodoService.GetTodo:output_type -> todo.v1.Todo
+	1,  // 23: todo.v1.TodoService.UpdateTodo:output_type -> todo.v1.Todo
+	13, // 24: todo.v1.TodoService.DeleteTodo:output_type -> google.protobuf.Empty
 	18, // [18:25] is the sub-list for method output_type
 	11, // [11:18] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name

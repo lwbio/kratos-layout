@@ -1,0 +1,61 @@
+// (-- api-linter: core::0140::prepositions=disabled
+//     aip.dev/not-precedent: Before and after identify event snapshots across a mutation. --)
+// (-- api-linter: core::0142::time-field-names=disabled
+//     aip.dev/not-precedent: Event envelopes retain event_time as their publication timestamp. --)
+syntax = "proto3";
+package todo.v1;
+
+import "google/protobuf/timestamp.proto";
+import "pubsub/pubsub.proto";
+import "todo/v1/todo.proto";
+
+option go_package = "github.com/go-kratos/kratos-layout/api/todo/v1;v1";
+option java_multiple_files = true;
+option java_outer_classname = "EventProto";
+option java_package = "com.lwbio.todo.v1";
+
+// TodoCreatedEvent announces a new active todo.
+message TodoCreatedEvent {
+  // Stable event identity, also used as the broker message ID.
+  string id = 1;
+  // Time of publication.
+  google.protobuf.Timestamp event_time = 2;
+  // Created resource snapshot.
+  Todo todo = 3;
+}
+
+// TodoUpdatedEvent preserves both images for Watch filter transitions.
+message TodoUpdatedEvent {
+  // Stable event identity.
+  // TODO: 考虑放到 pubsub.MessageId 里，避免放在业务事件
+  string id = 1;
+  // Time of publication.
+  google.protobuf.Timestamp event_time = 2;
+  // State before the update.
+  Todo before = 3;
+  // State after the update.
+  Todo after = 4;
+}
+
+// TodoDeletedEvent carries the last active state for filtered subscribers.
+message TodoDeletedEvent {
+  // Stable event identity.
+  string id = 1;
+  // Time of publication, used for the Watch tombstone timestamp.
+  google.protobuf.Timestamp event_time = 2;
+  // Last active resource snapshot.
+  Todo before = 3;
+}
+
+// Each business event has its own payload contract.
+enum Event {
+  // Unspecified event.
+  EVENT_UNSPECIFIED = 0;
+  // A todo was created.
+  // TODO: 同时支持直接使用 TodoCreatedEvent（不用前缀）
+  EVENT_TODO_CREATED = 1 [(pubsub.v1.event_message) = "todo.v1.TodoCreatedEvent"];
+  // A todo was updated.
+  EVENT_TODO_UPDATED = 2 [(pubsub.v1.event_message) = "todo.v1.TodoUpdatedEvent"];
+  // A todo was deleted.
+  EVENT_TODO_DELETED = 3 [(pubsub.v1.event_message) = "todo.v1.TodoDeletedEvent"];
+}

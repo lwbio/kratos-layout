@@ -1,0 +1,17 @@
+.git
+.github
+.agents
+.codex
+.aws
+.idea
+.vscode
+bin
+.env
+.env.*
+*.key
+*.cert
+*.log
+*.out
+*.test
+go.work
+go.work.sum

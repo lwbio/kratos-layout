@@ -5,45 +5,99 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOFLAGS: -mod=readonly
+  GOTOOLCHAIN: local
+  COMPOSE_PROJECT_NAME: kratos-ci
 
 jobs:
   build:
-    name: Build
+    name: Test and build image
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Check out code into the Go module directory
+      - name: Check out code
         uses: actions/checkout@v4
 
-      - name: Set up Go 1.x
-        uses: actions/setup-go@v5.0.0
+      - name: Set up Go
+        uses: actions/setup-go@v5
         with:
-          go-version: ^1.20
+          go-version-file: go.mod
+          cache: true
 
-      - name: Setup Environment
+      - name: Verify dependencies
         run: |
-          echo "GOPATH=$(go env GOPATH)" >> $GITHUB_ENV
-          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+          go mod download
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
 
-      - name: Module cache
-        uses: actions/cache@v4
+      - name: Set up Buf
+        uses: bufbuild/buf-setup-action@v1
         with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-go
+          version: '1.74.0'
+          github_token: ${{ github.token }}
 
-      - name: Get dependencies
+      - name: Check public API contracts
+        run: make lint-api
+
+      - name: Vet and race tests
         run: |
-          go get -v -t -d ./...
-          if [ -f Gopkg.toml ]; then
-              curl https://raw.githubusercontent.com/golang/dep/master/install.sh | sh
-              dep ensure
-          fi
+          go vet ./...
+          go test -race -count=1 ./...
 
-      - name: Build
-        run: go build -v ./...
+      - name: Start integration dependencies
+        run: docker compose up -d --wait --wait-timeout 180
 
-      - name: Test
-        run: go test -v ./...
+      - name: Integration tests
+        env:
+          TEST_DATABASE_SOURCE: root:root@tcp(127.0.0.1:3306)/test?parseTime=true&loc=UTC
+          PUBSUB_TEST_AMQP_URL: amqp://guest:guest@127.0.0.1:5672/
+          TEST_RABBITMQ_URL: amqp://guest:guest@127.0.0.1:5672/
+          TEST_REDIS_ADDR: 127.0.0.1:6379
+        run: go test -race -p 1 -count=1 -tags=integration ./cmd/server ./internal/data ./pkg/pubsub/...
+
+      - name: Build runtime image
+        run: |
+          docker build \
+            --build-arg GO_VERSION="$(go env GOVERSION | sed 's/^go//')" \
+            --build-arg VERSION="$GITHUB_SHA" \
+            --tag kratos-layout:ci .
+          docker run --rm kratos-layout:ci -h
+
+      - name: Smoke test runtime image
+        run: |
+          docker run -d --name kratos-ci-app --network host \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/configs,dst=/data/conf,readonly" \
+            kratos-layout:ci
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --max-time 3 http://127.0.0.1:8000/readyz; then
+              curl --fail --silent --max-time 3 http://127.0.0.1:8000/healthz
+              curl --fail --silent --max-time 3 http://127.0.0.1:8000/metrics > /tmp/metrics.txt
+              grep -q '^go_goroutines' /tmp/metrics.txt
+              exit 0
+            fi
+            sleep 1
+          done
+          echo 'Runtime image did not become ready' >&2
+          exit 1
+
+      - name: Failure logs
+        if: failure()
+        run: |
+          docker logs kratos-ci-app || true
+          docker compose logs --no-color --tail=200
+
+      - name: Clean up
+        if: always()
+        run: |
+          docker rm -f kratos-ci-app || true
+          docker compose down --volumes --remove-orphans

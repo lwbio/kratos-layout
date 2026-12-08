@@ -2,55 +2,96 @@ syntax = "proto3";
 
 package todo.v1;
 
+import "aip/list.proto";
+import "buf/validate/validate.proto";
 import "google/api/annotations.proto";
+import "google/api/client.proto";
 import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
+import "google/api/resource.proto";
 import "google/protobuf/empty.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
+import "protomcp/v1/annotations.proto";
+import "validate/validate.proto";
 
 option go_package = "github.com/go-kratos/kratos-layout/api/todo/v1;v1";
 option java_multiple_files = true;
-option java_package = "io.grpc.examples.todo.v1";
 option java_outer_classname = "TodoProto";
+option java_package = "com.lwbio.todo.v1";
+option (google.api.resource_definition) = {
+  type: "todo.lwbio.com/Project"
+  pattern: "projects/{project}"
+  singular: "project"
+  plural: "projects"
+};
 
 // TodoService provides a simple CRUD example for managing todo items.
 // It demonstrates unary, server-streaming, and bidirectional-streaming RPCs
 // together with AIP-style list filtering, ordering, and pagination.
 service TodoService {
+  option (google.api.default_host) = "todo.lwbio.com";
   // CreateTodo creates a new todo item and returns the persisted record
-  // with the server-assigned id, created_at, and updated_at populated.
+  // with the server-assigned name, create_time, and update_time populated.
   // Returns INVALID_ARGUMENT if the request payload fails validation.
-  rpc CreateTodo (CreateTodoRequest) returns (Todo) {
+  rpc CreateTodo(CreateTodoRequest) returns (Todo) {
+    option (google.api.method_signature) = "parent,todo";
+    option (protomcp.v1.tool) = {};
     option (google.api.http) = {
-      post: "/v1/todos/create"
+      post: "/v1/{parent=projects/*}/todos"
       body: "todo"
     };
   }
 
   // ListTodos returns a page of todo items, optionally filtered and ordered.
-  // Use the next_page_token from TodoSet to retrieve subsequent pages.
+  // Use the next_page_token from ListTodosResponse to retrieve subsequent pages.
   // Returns INVALID_ARGUMENT if filter, order_by, or page_token are malformed.
-  rpc ListTodos (ListTodosRequest) returns (TodoSet) {
+  rpc ListTodos(ListTodosRequest) returns (ListTodosResponse) {
+    option (google.api.method_signature) = "parent";
+    option (protomcp.v1.tool) = {
+      read_only: true
+      idempotent: true
+    };
+    option (google.api.http) = {get: "/v1/{parent=projects/*}/todos"};
+  }
+
+  // WatchTodos sends an initial snapshot, then best-effort live changes.
+  // Ordering and pagination apply only to the snapshot. Live events are sent
+  // when either the before or after image matches the filter; clients must
+  // remove items that no longer match. Duplicate/out-of-order events and gaps
+  // are possible. Reconnect for a fresh snapshot; there is no resume cursor.
+  // A slow consumer receives RESOURCE_EXHAUSTED and must reconnect.
+  // (-- api-linter: core::0136::response-message-name=disabled
+  //     aip.dev/not-precedent: Both streaming examples share the same event envelope. --)
+  rpc WatchTodos(WatchTodosRequest) returns (stream TodoEvent) {
+    option (google.api.http) = {get: "/v1/{parent=projects/*}/todos:watch"};
+  }
+
+  // Keep static stream routes before GetTodo: WebSocket uses GET at runtime.
+  // SyncTodos opens a bidirectional stream for two-way synchronization.
+  // The client sends SyncTodosRequest messages describing local changes, and
+  // the server pushes back TodoEvent messages reflecting the resulting state.
+  // The stream stays open until either side closes it.
+  // (-- api-linter: core::0136::response-message-name=disabled
+  //     aip.dev/not-precedent: Both streaming examples share the same event envelope. --)
+  // (-- api-linter: core::0127::http-annotation=disabled
+  //     aip.dev/not-precedent: Kratos uses this annotation to generate its WebSocket transport. --)
+  rpc SyncTodos(stream SyncTodosRequest) returns (stream TodoEvent) {
     option (google.api.http) = {
-      get: "/v1/todos/list"
+      post: "/v1/todos:sync"
+      body: "*"
     };
   }
 
-  // GetTodo returns a single todo item by its id.
-  // Returns NOT_FOUND if no todo exists with the supplied id.
-  rpc GetTodo (GetTodoRequest) returns (Todo) {
-    option (google.api.http) = {
-      get: "/v1/todos/{id}"
+  // GetTodo returns a single todo item by its resource name.
+  // Returns NOT_FOUND if no todo exists with the supplied name.
+  rpc GetTodo(GetTodoRequest) returns (Todo) {
+    option (google.api.method_signature) = "name";
+    option (protomcp.v1.tool) = {
+      read_only: true
+      idempotent: true
     };
-  }
-
-  // WatchTodos opens a server-side stream that emits a TodoEvent for every
-  // create, update, or delete that matches the supplied filter and ordering.
-  // The stream remains open until the client cancels or the server terminates it.
-  rpc WatchTodos (WatchTodosRequest) returns (stream TodoEvent) {
-    option (google.api.http) = {
-      get: "/v1/todos/watch"
-    };
+    option (google.api.http) = {get: "/v1/{name=projects/*/todos/*}"};
   }
 
   // UpdateTodo applies a partial update to an existing todo item using a
@@ -58,66 +99,66 @@ service TodoService {
   // other fields are left unchanged.
   // Returns NOT_FOUND if the target todo does not exist, or
   // INVALID_ARGUMENT if update_mask references unknown fields.
-  rpc UpdateTodo (UpdateTodoRequest) returns (Todo) {
+  rpc UpdateTodo(UpdateTodoRequest) returns (Todo) {
+    option (google.api.method_signature) = "todo,update_mask";
+    option (protomcp.v1.tool) = {destructive: true};
     option (google.api.http) = {
-      put: "/v1/todos/update"
+      patch: "/v1/{todo.name=projects/*/todos/*}"
       body: "todo"
     };
   }
 
-  // DeleteTodo soft-deletes a todo item by its id. The record is retained by
-  // the server but no longer appears in GetTodo or ListTodos results.
-  // Returns NOT_FOUND if no todo exists with the supplied id.
-  rpc DeleteTodo (DeleteTodoRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {
-      delete: "/v1/todos/{id}"
-    };
+  // DeleteTodo deletes a todo. Deleted resources cannot be retrieved or restored.
+  // Returns NOT_FOUND if no todo exists with the supplied name.
+  rpc DeleteTodo(DeleteTodoRequest) returns (google.protobuf.Empty) {
+    option (google.api.method_signature) = "name";
+    option (protomcp.v1.tool) = {destructive: true};
+    option (google.api.http) = {delete: "/v1/{name=projects/*/todos/*}"};
   }
-
-  // SyncTodos opens a bidirectional stream for two-way synchronization.
-  // The client sends SyncTodoRequest messages describing local changes, and
-  // the server pushes back TodoEvent messages reflecting the resulting state.
-  // The stream stays open until either side closes it.
-  rpc SyncTodos (stream SyncTodoRequest) returns (stream TodoEvent) {
-    option (google.api.http) = {
-      post: "/v1/todos/sync"
-      body: "*"
-    };
-  }
-}
-
-// TodoStatus is the lifecycle state of a todo item.
-enum TodoStatus {
-  // Default value. Never returned by the server.
-  TODO_STATUS_UNSPECIFIED = 0;
-  // The item is live and appears in reads.
-  TODO_STATUS_ACTIVE = 1;
-  // The item has been soft-deleted: the record is retained by the server but no
-  // longer appears in GetTodo or ListTodos results.
-  TODO_STATUS_DELETED = 2;
 }
 
 // Todo is the canonical representation of a todo item.
 message Todo {
-  // Application-generated UUIDv7 identifier. Read-only on create.
-  string id = 1;
-  // Short human-readable title.
-  string title = 2;
-  // Detailed description or notes for the todo item.
-  string content = 3;
+  option (google.api.resource) = {
+    type: "todo.lwbio.com/Todo"
+    pattern: "projects/{project}/todos/{todo}"
+    singular: "todo"
+    plural: "todos"
+  };
+  // Lifecycle state of the resource.
+  enum State {
+    // Unspecified state.
+    STATE_UNSPECIFIED = 0;
+    // The todo is active.
+    ACTIVE = 1;
+    // A deletion event tombstone; deleted todos cannot be read.
+    DELETED = 2;
+  }
+  // Identifier. Resource name in the format projects/{project}/todos/{todo}. The ID is server-generated.
+  string name = 1 [(google.api.field_behavior) = IDENTIFIER];
+  // Short human-readable title: non-whitespace, at most 20 Unicode characters.
+  string title = 2 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).string.max_len = 20
+  ];
+  // Detailed description or notes: at most 200 Unicode characters; may be empty.
+  string content = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).string.max_len = 200
+  ];
   // Whether the todo item has been completed.
-  bool completed = 4;
+  bool completed = 4 [(google.api.field_behavior) = OPTIONAL];
   // Time at which the todo item was created. Server-assigned, read-only.
-  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp create_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Time at which the todo item was last modified. Server-assigned, read-only.
-  google.protobuf.Timestamp updated_at = 6;
+  google.protobuf.Timestamp update_time = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Lifecycle state. Server-assigned, read-only: call DeleteTodo to move an
-  // item to TODO_STATUS_DELETED.
-  TodoStatus status = 7;
+  // item to DELETED.
+  State state = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-// TodoSet is a paginated collection of todo items returned by ListTodos.
-message TodoSet {
+// ListTodosResponse is a paginated collection of todo items returned by ListTodos.
+message ListTodosResponse {
   // The page of todo items in the order requested by ListTodosRequest.order_by.
   repeated Todo todos = 1;
   // Token used to retrieve the next page via ListTodosRequest.page_token.
@@ -126,96 +167,246 @@ message TodoSet {
 }
 
 // CreateTodoRequest is the input for TodoService.CreateTodo.
+// (-- api-linter: core::0133::request-id-field=disabled
+//     aip.dev/not-precedent: This data-plane example permits identical records and
+//     uses server-assigned IDs; it is not intended for declarative clients. --)
 message CreateTodoRequest {
-  // The todo item to create. The id, created_at, and updated_at fields are
+  // Required. Parent project, for example projects/default.
+  string parent = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "todo.lwbio.com/Project",
+    (buf.validate.field).string.pattern = "^projects/[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"
+  ];
+  // The todo item to create. The name, create_time, and update_time fields are
   // ignored on input and populated by the server in the response.
   Todo todo = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional UUIDv4. Retry the same operation and arguments.
+  // Successful results are retained for 24 hours within the configured backend.
+  // Default Redis mode can return REQUEST_PROCESSING or REQUEST_UNKNOWN; these
+  // do not authorize re-execution. Records expire; there is no permanent guarantee.
+  // Conflicting reuse is INVALID_ARGUMENT. Without an ID, retries may execute again.
+  string request_id = 2 [
+    (google.api.field_info).format = UUID4,
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
 }
 
 // GetTodoRequest is the input for TodoService.GetTodo.
 message GetTodoRequest {
-  // Unique identifier of the todo item to retrieve.
-  string id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Resource name of the todo, in the format projects/{project}/todos/{todo}.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "todo.lwbio.com/Todo"
+  ];
 }
 
 // ListTodosRequest is the input for TodoService.ListTodos.
 message ListTodosRequest {
+  // Required. Parent project, for example projects/default. Use projects/- to
+  // list all projects in the database. Results use canonical resource names.
+  string parent = 5 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "todo.lwbio.com/Project",
+    (buf.validate.field).string.pattern = "^projects/(-|[a-z]([a-z0-9-]{0,61}[a-z0-9])?)$"
+  ];
   // Optional. Maximum number of todo items to return in a single page.
-  // The server may apply a default and a maximum when unset or out of range.
-  int32 page_size = 1;
+  // Zero uses the default 20. Values above 100 are coerced to 100; negatives are rejected.
+  int32 page_size = 1 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).int32.gte = 0
+  ];
   // Optional. Token from a previous response's next_page_token used to fetch
   // the next page. Leave empty to request the first page.
-  string page_token = 2;
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
   // Optional. The standard list filter.
   // Supported fields:
   //    * `title` (i.e. `title:"bug"`)
   //    * `content` (i.e. `content:"docs"`)
   //    * `completed` (i.e. `completed` or `NOT completed`)
-  //    * `created_at` range (i.e. `created_at>="2026-01-01T00:00:00Z"`)
-  string filter = 3;
+  //    * `create_time` range (i.e. `create_time>="2026-01-01T00:00:00Z"`)
+  string filter = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (aip.v1.filtering) = {
+      resource: "todo.v1.Todo" // TODO: 同时支持 Todo (不带前缀)
+      fields: [
+        "title",
+        "content",
+        "completed",
+        "create_time",
+        "update_time"
+      ]
+    }
+  ];
   // Optional. A comma-separated list of fields to order by.
   // Supported fields:
-  //    * `id`
   //    * `title`
-  //    * `created_at`
-  //    * `updated_at`
-  // Append ` desc` to a field for descending order, e.g. `created_at desc`.
+  //    * `create_time`
+  //    * `update_time`
+  // Append ` desc` to a field for descending order, e.g. `create_time desc`.
   // Defaults to ascending order when no direction is supplied.
-  string order_by = 4;
+  // Explicit ordering is not supported when parent is projects/-.
+  string order_by = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (aip.v1.ordering) = {
+      resource: "todo.v1.Todo" // TODO: 同时支持 Todo (不带前缀)
+      fields: [
+        "title",
+        "create_time",
+        "update_time"
+      ]
+    }
+  ];
 }
 
 // UpdateTodoRequest is the input for TodoService.UpdateTodo.
 message UpdateTodoRequest {
-  // The todo carrying the new field values. todo.id identifies the target
+  // The todo carrying the new field values. todo.name identifies the target
   // record and must be set.
   Todo todo = 1 [(google.api.field_behavior) = REQUIRED];
   // Set of field paths in todo to overwrite. Fields not listed are left
-  // unchanged. Use a single path of `*` to replace every mutable field.
-  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
+  // unchanged. Omit to infer populated fields; an explicit empty mask is a no-op.
+  // Use a single path of `*` to replace every mutable field. Output-only fields are ignored.
+  google.protobuf.FieldMask update_mask = 2 [
+    (google.api.field_behavior) = OPTIONAL,
+    (validate.v1.fieldmask) = {
+      object: "todo"
+      rules: [
+        "title",
+        "content",
+        "completed"
+      ]
+    }
+  ];
+  // Optional UUIDv4. Retry the same operation and arguments.
+  // Successful results are retained for 24 hours within the configured backend.
+  // Default Redis mode can return REQUEST_PROCESSING or REQUEST_UNKNOWN; these
+  // do not authorize re-execution. Records expire; there is no permanent guarantee.
+  // Conflicting reuse is INVALID_ARGUMENT. Without an ID, retries may execute again.
+  string request_id = 3 [
+    (google.api.field_info).format = UUID4,
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
 }
 
 // DeleteTodoRequest is the input for TodoService.DeleteTodo.
 message DeleteTodoRequest {
-  // Unique identifier of the todo item to delete.
-  string id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Resource name of the todo, in the format projects/{project}/todos/{todo}.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "todo.lwbio.com/Todo"
+  ];
+  // Optional UUIDv4. Retry the same operation and arguments.
+  // Successful results are retained for 24 hours within the configured backend.
+  // Default Redis mode can return REQUEST_PROCESSING or REQUEST_UNKNOWN; these
+  // do not authorize re-execution. Records expire; there is no permanent guarantee.
+  // Conflicting reuse is INVALID_ARGUMENT. Without an ID, retries may execute again.
+  string request_id = 2 [
+    (google.api.field_info).format = UUID4,
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
 }
 
 // WatchTodosRequest is the input for TodoService.WatchTodos.
 // It selects which todo items the resulting event stream observes.
 message WatchTodosRequest {
+  // Required. Parent project, for example projects/default.
+  string parent = 5 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "todo.lwbio.com/Project",
+    (buf.validate.field).string.pattern = "^projects/[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"
+  ];
   // Optional. Maximum number of todo items returned in the initial snapshot
-  // before live events begin streaming.
-  int32 page_size = 1;
+  // before live events begin streaming. Zero uses 20; values above 100 are coerced to 100.
+  int32 page_size = 1 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).int32.gte = 0
+  ];
   // Optional. Page token used to resume from a prior snapshot.
-  string page_token = 2;
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
   // Optional. List filter expression. Same syntax as ListTodosRequest.filter.
-  string filter = 3;
+  string filter = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (aip.v1.filtering) = {
+      resource: "todo.v1.Todo"
+      fields: [
+        "title",
+        "content",
+        "completed",
+        "create_time",
+        "update_time"
+      ]
+    }
+  ];
   // Optional. Order specification. Same syntax as ListTodosRequest.order_by.
-  string order_by = 4;
+  string order_by = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (aip.v1.ordering) = {
+      resource: "todo.v1.Todo"
+      fields: [
+        "title",
+        "create_time",
+        "update_time"
+      ]
+    }
+  ];
 }
 
-// SyncTodoRequest is a single client message in the SyncTodos bidirectional
+// SyncTodosRequest is a single client message in the SyncTodos bidirectional
 // stream. The action field selects which operation to perform on the server.
-message SyncTodoRequest {
+message SyncTodosRequest {
+  // Required for create. Parent project, for example projects/default.
+  string parent = 6 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference).type = "todo.lwbio.com/Project",
+    (buf.validate.field).string.pattern = "^projects/[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
   // The operation to perform. One of `create`, `update`, or `delete`.
-  string action = 1;
+  string action = 1 [(google.api.field_behavior) = REQUIRED];
   // Payload for `create` and `update` actions. Ignored for `delete`.
-  Todo todo = 2;
-  // Identifier of the target todo. Required for `delete` and `update`.
-  string id = 3;
+  Todo todo = 2 [
+    (google.api.field_behavior) = OPTIONAL,
+    (validate.v1.delegated) = true
+  ];
+  // Resource name used by `delete`; falls back to todo.name when omitted.
+  // The `update` action uses todo.name.
+  string name = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference).type = "todo.lwbio.com/Todo"
+  ];
   // Field mask used by `update` actions to limit which fields are overwritten.
   // Ignored for `create` and `delete`.
-  google.protobuf.FieldMask update_mask = 4;
+  google.protobuf.FieldMask update_mask = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (validate.v1.delegated) = true
+  ];
+  // Optional UUIDv4. Sync commands do not deduplicate by this ID.
+  // Repeated commands execute independently.
+  string request_id = 5 [
+    (google.api.field_info).format = UUID4,
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
 }
 
 // TodoEvent is a server-sent message describing a change to a todo item.
 // It is emitted by both WatchTodos and SyncTodos streams.
 message TodoEvent {
-  // The change that occurred. One of `created`, `updated`, or `deleted`.
+  // The change that occurred: `snapshot`, `created`, `updated`, or `deleted`.
   string action = 1;
-  // The todo item after the change. For `deleted` events only the id field
+  // The todo item after the change. For `deleted` events only the name field
   // is guaranteed to be populated.
   Todo todo = 2;
   // Time at which the change was observed by the server.
   google.protobuf.Timestamp event_time = 3;
+  // Stable message identity for live Watch events, useful for deduplication.
+  // Empty for snapshots and SyncTodos echoes. It is not a resume cursor.
+  string event_id = 4;
 }

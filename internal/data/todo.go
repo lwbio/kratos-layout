@@ -2,125 +2,186 @@ package data
 
 import (
 	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
+	"github.com/go-kratos/kratos-layout/pkg/aip/pagination"
 
 	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/data/ent"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todo"
-
-	"github.com/go-kratos/aip-go/ents"
+	pagegorm "github.com/go-kratos/kratos-layout/pkg/gormquery"
+	kerrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-// toBiz converts a persisted todo into its domain representation. The status
-// column is bound to biz.TodoStatus, so it carries over as-is.
-func toBiz(po *ent.Todo) *biz.Todo {
-	if po == nil {
+// todoRecord is the storage shape. Lifecycle deletion uses status, not DeletedAt.
+type todoRecord struct {
+	Project   string         `gorm:"type:varchar(255);not null;index:todo_cross_project_id,priority:2;index:todo_project_id,priority:1;index:todo_project_title,priority:1;index:todo_project_created,priority:1;index:todo_project_updated,priority:1"`
+	ID        uuid.UUID      `gorm:"type:char(36);primaryKey;index:todo_cross_project_id,priority:3;index:todo_project_id,priority:3;index:todo_project_title,priority:4;index:todo_project_created,priority:4;index:todo_project_updated,priority:4"`
+	Title     string         `gorm:"type:varchar(255);not null;index:todo_project_title,priority:3"`
+	Content   string         `gorm:"type:text;not null"`
+	Completed bool           `gorm:"not null"`
+	Status    biz.TodoStatus `gorm:"not null;index:todo_cross_project_id,priority:1;index:todo_status;index:todo_project_id,priority:2;index:todo_project_title,priority:2;index:todo_project_created,priority:2;index:todo_project_updated,priority:2"`
+	CreatedAt time.Time      `gorm:"not null;precision:6;index:todo_project_created,priority:3"`
+	UpdatedAt time.Time      `gorm:"not null;precision:6;index:todo_updated_at;index:todo_project_updated,priority:3"`
+}
+
+func (todoRecord) TableName() string { return "todos" }
+
+func newTodo(t *biz.Todo) *todoRecord {
+	return &todoRecord{Project: t.Project, ID: t.ID, Title: t.Title, Content: t.Content, Completed: t.Completed, Status: t.Status, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt}
+}
+func toBiz(t *todoRecord) *biz.Todo {
+	if t == nil {
 		return nil
 	}
-	return &biz.Todo{
-		ID:        po.ID,
-		Title:     po.Title,
-		Content:   po.Content,
-		Completed: po.Completed,
-		Status:    po.Status,
-		CreatedAt: po.CreatedAt,
-		UpdatedAt: po.UpdatedAt,
-	}
+	return &biz.Todo{Project: t.Project, ID: t.ID, Title: t.Title, Content: t.Content, Completed: t.Completed, Status: t.Status, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt}
 }
 
-type todoRepo struct {
-	data *Data
+func (todoRecord) SortableFields() []string {
+	return []string{"project", "title", "created_at", "updated_at"}
 }
+func (todoRecord) ReadOnlyFields() []string { return []string{"project", "created_at", "updated_at"} }
 
-// NewTodoRepo creates a new TodoRepo instance.
-func NewTodoRepo(data *Data) biz.TodoRepo {
-	return &todoRepo{data: data}
-}
+type todoRepo struct{ data *Data }
 
-func (r *todoRepo) FindByID(ctx context.Context, id uuid.UUID) (*biz.Todo, error) {
-	po, err := r.data.db.Todo.Query().
-		Where(todo.IDEQ(id), todo.StatusEQ(biz.TodoStatusActive)).
-		Only(ctx)
-	if err != nil {
-		if ent.IsNotFound(err) {
-			return nil, biz.ErrTodoNotFound
-		}
+func NewTodoRepo(d *Data) (biz.TodoRepo, error) {
+	if err := pagegorm.Validate[todoRecord](d.db); err != nil {
 		return nil, err
 	}
-	return toBiz(po), nil
+	return &todoRepo{data: d}, nil
 }
 
-func (r *todoRepo) ListTodos(ctx context.Context, opts ...biz.ListOption) ([]*biz.Todo, error) {
-	options := biz.ListOptions{Limit: 20}
-	for _, opt := range opts {
-		opt(&options)
+func storageError(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
 	}
-	if options.Offset < 0 || options.Limit <= 0 {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return biz.ErrTodoNotFound
+	}
+	if errors.Is(err, gorm.ErrDuplicatedKey) || errors.Is(err, gorm.ErrForeignKeyViolated) {
+		return biz.ErrTodoInvalidArgument
+	}
+	// Keep driver errors below the domain boundary; the cause remains in server logs.
+	slog.ErrorContext(ctx, "todo storage operation failed", "err", err)
+	return biz.ErrTodoStorageFailure
+}
+func todoIdentity(db *gorm.DB, name *v1.TodoName) *gorm.DB {
+	return db.Where("project = ? AND id = ?", name.Project, name.Todo)
+}
+
+func (r *todoRepo) GetTodo(ctx context.Context, name *v1.TodoName) (*biz.Todo, error) {
+	if name == nil {
 		return nil, biz.ErrTodoInvalidArgument
 	}
-	// Offset pagination needs a total order, so id is always appended as the
-	// last sort key: without it rows that tie on the requested field may be
-	// returned in a different order per query, duplicating or skipping records
-	// across pages. UUIDv7 ids are time-ordered, so id alone is a sensible
-	// default when the caller asks for nothing.
-	pos, err := r.data.db.Todo.Query().
-		Where(todo.StatusEQ(biz.TodoStatusActive)).
-		Where(ents.ApplyFilter(options.Filter)).
-		Order(ents.ApplyOrderBy(options.OrderBy), todo.ByID()).
-		Offset(options.Offset).
-		Limit(options.Limit).
-		All(ctx)
-	if err != nil {
-		return nil, err
+	if err := name.Validate(); err != nil || name.Project == "-" {
+		return nil, biz.ErrTodoInvalidArgument
 	}
-	todos := make([]*biz.Todo, 0, len(pos))
-	for _, po := range pos {
-		todos = append(todos, toBiz(po))
+	id, err := uuid.Parse(name.Todo)
+	if err != nil || id == uuid.Nil || id.String() != name.Todo {
+		return nil, biz.ErrTodoInvalidArgument
 	}
-	return todos, nil
+	var po todoRecord
+	query := todoIdentity(r.data.DB(ctx), name)
+	if r.data.transaction(ctx) != nil {
+		query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	if err := query.Take(&po).Error; err != nil {
+		return nil, storageError(ctx, err)
+	}
+	return toBiz(&po), nil
 }
 
-func (r *todoRepo) CreateTodo(ctx context.Context, t *biz.Todo) (*biz.Todo, error) {
-	po, err := r.data.db.Todo.Create().
-		SetTitle(t.Title).
-		SetContent(t.Content).
-		SetCompleted(t.Completed).
-		SetStatus(biz.TodoStatusActive).
-		Save(ctx)
+func (r *todoRepo) ListTodos(ctx context.Context, opts ...biz.ListOption) ([]*biz.Todo, *pagination.Cursor, error) {
+	o := biz.ResolveListOptions(opts...)
+	predicate, err := pagegorm.Filter[todoRecord](r.data.DB(ctx), o.Filter)
 	if err != nil {
-		return nil, err
+		return nil, nil, kerrors.BadRequest("INVALID_LIST_ARGUMENT", "filter: "+err.Error())
 	}
-	return toBiz(po), nil
-}
-
-func (r *todoRepo) UpdateTodo(ctx context.Context, t *biz.Todo) (*biz.Todo, error) {
-	// status is not updatable here: it moves only through DeleteTodo.
-	po, err := r.data.db.Todo.UpdateOneID(t.ID).
-		Where(todo.StatusEQ(biz.TodoStatusActive)).
-		SetTitle(t.Title).
-		SetContent(t.Content).
-		SetCompleted(t.Completed).
-		Save(ctx)
+	q := r.data.DB(ctx).Where(predicate)
+	rows, cursor, err := pagegorm.Find[todoRecord](q, o.OrderBy, o.Page)
 	if err != nil {
-		if ent.IsNotFound(err) {
-			return nil, biz.ErrTodoNotFound
+		if kerrors.IsBadRequest(err) {
+			return nil, nil, err
 		}
-		return nil, err
+		return nil, nil, storageError(ctx, err)
 	}
-	return toBiz(po), nil
+	result := make([]*biz.Todo, 0, len(rows))
+	for i := range rows {
+		result = append(result, toBiz(&rows[i]))
+	}
+	return result, cursor, nil
 }
 
-// DeleteTodo soft-deletes a todo by flipping its status to deleted. The row is
-// kept so it stays auditable, and every read path filters it out.
-func (r *todoRepo) DeleteTodo(ctx context.Context, id uuid.UUID) error {
-	affected, err := r.data.db.Todo.Update().
-		Where(todo.IDEQ(id), todo.StatusEQ(biz.TodoStatusActive)).
-		SetStatus(biz.TodoStatusDeleted).
-		Save(ctx)
+func (r *todoRepo) CreateTodo(ctx context.Context, t *biz.Todo) error {
+	if t == nil {
+		return biz.ErrTodoInvalidArgument
+	}
+	parent := &v1.ProjectName{Project: t.Project}
+	err := parent.Validate()
+	if err != nil || parent.Project == "-" {
+		return biz.ErrTodoInvalidArgument
+	}
+	po := newTodo(t)
+	id, err := uuid.NewV7()
+	if err != nil {
+		return storageError(ctx, err)
+	}
+	po.Project, po.ID = parent.Project, id
+	po.CreatedAt = time.Now().UTC().Truncate(time.Microsecond)
+	po.UpdatedAt = po.CreatedAt
+	if err := r.data.DB(ctx).Create(po).Error; err != nil {
+		return storageError(ctx, err)
+	}
+	*t = *toBiz(po)
+	return nil
+}
+
+func (r *todoRepo) UpdateTodo(ctx context.Context, t *biz.Todo, fields []string) error {
+	if t == nil || t.Project == "" || t.ID == uuid.Nil {
+		return biz.ErrTodoInvalidArgument
+	}
+	parent := &v1.ProjectName{Project: t.Project}
+	err := parent.Validate()
+	if err != nil || parent.Project == "-" {
+		return biz.ErrTodoInvalidArgument
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	values, err := pagegorm.Updates(r.data.DB(ctx), newTodo(t), fields)
 	if err != nil {
 		return err
 	}
-	if affected == 0 {
+	stamp := time.Now().UTC().Truncate(time.Microsecond)
+	values["updated_at"] = stamp
+	result := r.data.DB(ctx).Model(&todoRecord{}).Where("project = ? AND id = ?", parent.Project, t.ID).Updates(values)
+	if result.Error != nil {
+		return storageError(ctx, result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return biz.ErrTodoNotFound
+	}
+	t.UpdatedAt = stamp
+	return nil
+}
+
+func (r *todoRepo) DeleteTodo(ctx context.Context, name *v1.TodoName) error {
+	if name == nil || name.Validate() != nil || name.Project == "-" {
+		return biz.ErrTodoInvalidArgument
+	}
+	id, err := uuid.Parse(name.Todo)
+	if err != nil || id == uuid.Nil || id.String() != name.Todo {
+		return biz.ErrTodoInvalidArgument
+	}
+	result := r.data.DB(ctx).Where("project = ? AND id = ?", name.Project, id).Delete(&todoRecord{})
+	if result.Error != nil {
+		return storageError(ctx, result.Error)
+	}
+	if result.RowsAffected == 0 {
 		return biz.ErrTodoNotFound
 	}
 	return nil

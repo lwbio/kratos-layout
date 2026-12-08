@@ -5,6 +5,10 @@ server:
   grpc:
     addr: 0.0.0.0:9000
     timeout: 1s
+  mcp:
+    enabled: ${MCP_ENABLED:true}
+    grpc_target: ${MCP_GRPC_TARGET:127.0.0.1:9000}
+    timeout: 5s
 data:
   database:
     driver: mysql
@@ -13,7 +17,22 @@ data:
     # changes as a separate reviewed step.
     debug: true
     auto_migrate: true
+  messaging:
+    url: ${RABBITMQ_URL:amqp://guest:guest@127.0.0.1:5672/}
+    namespace: ${MESSAGING_NAMESPACE:kratos-layout}
+    instance_id: ${INSTANCE_ID:local-1}
   redis:
+    # host:port or redis://user:password@host:port/db (rediss:// for TLS).
+    # Leave addr empty to disable. Connections open on first use.
     addr: ${REDIS_ADDR:127.0.0.1:6379}
     read_timeout: 0.2s
     write_timeout: 0.2s
+
+service:
+  storage:
+    # Optional external service; this template does not host a Storage server.
+    addr: ${STORAGE_ADDR:}
+    parent: ${STORAGE_PARENT:projects/default}
+    insecure: ${STORAGE_INSECURE:true}
+    timeout: 5s
+    transfer_timeout: 600s

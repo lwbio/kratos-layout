@@ -4,39 +4,46 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"strings"
+	"time"
+
+	streamio "github.com/go-kratos/kratos-layout/pkg/stream"
 
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
 	"github.com/go-kratos/kratos-layout/internal/biz"
-
-	"github.com/google/uuid"
-	"go.einride.tech/aip/fieldmask"
-	"go.einride.tech/aip/filtering"
-	"go.einride.tech/aip/ordering"
-	"go.einride.tech/aip/pagination"
+	"github.com/go-kratos/kratos-layout/pkg/aip"
+	filterexpr "github.com/go-kratos/kratos-layout/pkg/aip/filtering"
+	kerrors "github.com/go-kratos/kratos/v3/errors"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
-)
-
-const (
-	defaultPageSize = 20
 )
 
 // TodoService is a todo service.
 type TodoService struct {
 	v1.UnimplementedTodoServiceServer
 
-	uc *biz.TodoUsecase
+	uc     *biz.Usecase
+	logger *slog.Logger
 }
 
 // NewTodoService new a todo service.
-func NewTodoService(uc *biz.TodoUsecase) *TodoService {
-	return &TodoService{uc: uc}
+func NewTodoService(uc *biz.Usecase, loggers ...*slog.Logger) *TodoService {
+	s := &TodoService{uc: uc, logger: slog.Default()}
+	if len(loggers) > 0 && loggers[0] != nil {
+		s.logger = loggers[0]
+	}
+	return s
 }
 
 // CreateTodo creates a todo item.
 func (s *TodoService) CreateTodo(ctx context.Context, req *v1.CreateTodoRequest) (*v1.Todo, error) {
-	todo, err := s.uc.CreateTodo(ctx, convertTodo(req.GetTodo()))
+	parent, err := req.ParseParentResource()
+	if err != nil || !validProjectName(parent, false) {
+		return nil, biz.ErrTodoInvalidArgument
+	}
+	todo := convertTodo(req.GetTodo())
+	err = s.uc.CreateTodo(ctx, parent, todo)
 	if err != nil {
 		return nil, err
 	}
@@ -45,11 +52,11 @@ func (s *TodoService) CreateTodo(ctx context.Context, req *v1.CreateTodoRequest)
 
 // GetTodo returns a todo item by ID.
 func (s *TodoService) GetTodo(ctx context.Context, req *v1.GetTodoRequest) (*v1.Todo, error) {
-	id, err := parseTodoID(req.GetId())
-	if err != nil {
-		return nil, err
+	name, err := req.ParseNameResource()
+	if err != nil || !validTodoName(name) {
+		return nil, biz.ErrTodoInvalidArgument
 	}
-	todo, err := s.uc.GetTodo(ctx, id)
+	todo, err := s.uc.GetTodo(ctx, name)
 	if err != nil {
 		return nil, err
 	}
@@ -57,51 +64,31 @@ func (s *TodoService) GetTodo(ctx context.Context, req *v1.GetTodoRequest) (*v1.
 }
 
 // ListTodos lists todo items.
-func (s *TodoService) ListTodos(ctx context.Context, req *v1.ListTodosRequest) (*v1.TodoSet, error) {
-	declarations, err := filtering.NewDeclarations(
-		filtering.DeclareStandardFunctions(),
-		filtering.DeclareIdent("id", filtering.TypeString),
-		filtering.DeclareIdent("title", filtering.TypeString),
-		filtering.DeclareIdent("content", filtering.TypeString),
-		filtering.DeclareIdent("completed", filtering.TypeBool),
-		filtering.DeclareIdent("created_at", filtering.TypeTimestamp),
-		filtering.DeclareIdent("updated_at", filtering.TypeTimestamp),
+func (s *TodoService) ListTodos(ctx context.Context, req *v1.ListTodosRequest) (*v1.ListTodosResponse, error) {
+	parent, err := req.ParseParentResource()
+	if err != nil || !validProjectName(parent, true) {
+		return nil, biz.ErrTodoInvalidArgument
+	}
+	if parent.Project == "-" && req.GetOrderBy() != "" {
+		return nil, kerrors.BadRequest("INVALID_LIST_ARGUMENT", "order_by is not supported across projects")
+	}
+	list, err := parseTodoList(req)
+	if err != nil {
+		return nil, err
+	}
+	todos, cursor, err := s.uc.ListTodos(
+		ctx,
+		parent,
+		biz.ListFilter(list.Filter),
+		biz.ListOrderBy(list.OrderBy),
+		biz.ListPage(list.Page),
 	)
 	if err != nil {
 		return nil, err
 	}
-	filter, err := filtering.ParseFilter(req, declarations)
-	if err != nil {
-		return nil, err
-	}
-	pageToken, err := pagination.ParsePageToken(req)
-	if err != nil {
-		return nil, err
-	}
-	orderBy, err := ordering.ParseOrderBy(req)
-	if err != nil {
-		return nil, err
-	}
-	if err := orderBy.ValidateForPaths("id", "title", "created_at", "updated_at"); err != nil {
-		return nil, err
-	}
-	if req.PageSize <= 0 {
-		req.PageSize = defaultPageSize
-	}
-	todos, err := s.uc.ListTodos(ctx,
-		biz.ListFilter(filter),
-		biz.ListOrderBy(orderBy),
-		biz.ListLimit(int(req.PageSize)),
-		biz.ListOffset(int(pageToken.Offset)),
-	)
-	if err != nil {
-		return nil, err
-	}
-	set := &v1.TodoSet{
-		Todos: make([]*v1.Todo, 0, len(todos)),
-	}
-	if len(todos) >= int(req.PageSize) {
-		set.NextPageToken = pageToken.Next(req).String()
+	set := &v1.ListTodosResponse{
+		NextPageToken: list.NextPageToken(cursor),
+		Todos:         make([]*v1.Todo, 0, len(todos)),
 	}
 	for _, todo := range todos {
 		set.Todos = append(set.Todos, convertTodoReply(todo))
@@ -111,15 +98,12 @@ func (s *TodoService) ListTodos(ctx context.Context, req *v1.ListTodosRequest) (
 
 // UpdateTodo updates a todo item.
 func (s *TodoService) UpdateTodo(ctx context.Context, req *v1.UpdateTodoRequest) (*v1.Todo, error) {
-	if req.GetTodo().GetId() == "" || req.GetUpdateMask() == nil || len(req.GetUpdateMask().GetPaths()) == 0 {
-		return nil, biz.ErrTodoInvalidArgument
-	}
-	current, err := s.GetTodo(ctx, &v1.GetTodoRequest{Id: req.GetTodo().GetId()})
+	todo, fields, err := convertTodoUpdate(req)
 	if err != nil {
 		return nil, err
 	}
-	fieldmask.Update(req.GetUpdateMask(), current, req.GetTodo())
-	todo, err := s.uc.UpdateTodo(ctx, convertTodo(current))
+
+	err = s.uc.UpdateTodo(ctx, todo, fields)
 	if err != nil {
 		return nil, err
 	}
@@ -128,67 +112,65 @@ func (s *TodoService) UpdateTodo(ctx context.Context, req *v1.UpdateTodoRequest)
 
 // DeleteTodo soft-deletes a todo item.
 func (s *TodoService) DeleteTodo(ctx context.Context, req *v1.DeleteTodoRequest) (*emptypb.Empty, error) {
-	id, err := parseTodoID(req.GetId())
-	if err != nil {
-		return nil, err
+	name, err := req.ParseNameResource()
+	if err != nil || !validTodoName(name) {
+		return nil, biz.ErrTodoInvalidArgument
 	}
-	if err := s.uc.DeleteTodo(ctx, id); err != nil {
+
+	if err := s.uc.DeleteTodo(ctx, name); err != nil {
 		return nil, err
 	}
 	return &emptypb.Empty{}, nil
 }
 
-// WatchTodos streams todo snapshots from the server to the client.
+// WatchTodos sends an initial snapshot followed by best-effort live changes.
 func (s *TodoService) WatchTodos(req *v1.WatchTodosRequest, stream v1.TodoService_WatchTodosServer) error {
-	declarations, err := filtering.NewDeclarations(
-		filtering.DeclareStandardFunctions(),
-		filtering.DeclareIdent("id", filtering.TypeString),
-		filtering.DeclareIdent("title", filtering.TypeString),
-		filtering.DeclareIdent("content", filtering.TypeString),
-		filtering.DeclareIdent("completed", filtering.TypeBool),
-		filtering.DeclareIdent("created_at", filtering.TypeTimestamp),
-		filtering.DeclareIdent("updated_at", filtering.TypeTimestamp),
+	sender := streamio.New(stream, 10*time.Second)
+	ctx := sender.Context()
+	parent, err := req.ParseParentResource()
+	if err != nil || !validProjectName(parent, false) {
+		return biz.ErrTodoInvalidArgument
+	}
+	list, err := parseTodoList(req)
+	if err != nil {
+		return err
+	}
+	subscription, err := s.uc.WatchTodos(parent, list.Filter)
+	if err != nil {
+		return err
+	}
+	defer subscription.Close()
+	todos, _, err := s.uc.ListTodos(ctx, parent,
+		biz.ListFilter(list.Filter),
+		biz.ListOrderBy(list.OrderBy),
+		biz.ListPage(list.Page),
 	)
 	if err != nil {
 		return err
 	}
-	filter, err := filtering.ParseFilter(req, declarations)
-	if err != nil {
-		return err
-	}
-	pageToken, err := pagination.ParsePageToken(req)
-	if err != nil {
-		return err
-	}
-	orderBy, err := ordering.ParseOrderBy(req)
-	if err != nil {
-		return err
-	}
-	if err := orderBy.ValidateForPaths("id", "title", "created_at", "updated_at"); err != nil {
-		return err
-	}
-	if req.PageSize <= 0 {
-		req.PageSize = defaultPageSize
-	}
-	todos, err := s.uc.ListTodos(stream.Context(),
-		biz.ListFilter(filter),
-		biz.ListOrderBy(orderBy),
-		biz.ListLimit(int(req.PageSize)),
-		biz.ListOffset(int(pageToken.Offset)),
-	)
-	if err != nil {
+	if err := sender.Open(); err != nil {
 		return err
 	}
 	for _, todo := range todos {
-		if err := stream.Send(newTodoEvent("snapshot", convertTodoReply(todo))); err != nil {
+		if err := sender.Send(subscription, newTodoEvent("snapshot", convertTodoReply(todo))); err != nil {
 			return err
 		}
 	}
-	return nil
+	for {
+		event, err := subscription.Recv(ctx)
+		if err != nil {
+			return err
+		}
+		reply := &v1.TodoEvent{EventId: event.ID, Action: event.Action, Todo: convertTodoReply(event.After), EventTime: timestamppb.New(event.Time)}
+		if err := sender.Send(subscription, reply); err != nil {
+			return err
+		}
+	}
 }
 
 // SyncTodos exchanges todo changes in both directions.
 func (s *TodoService) SyncTodos(stream v1.TodoService_SyncTodosServer) error {
+	ctx := streamio.Context(stream.Context())
 	for {
 		req, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
@@ -200,33 +182,34 @@ func (s *TodoService) SyncTodos(stream v1.TodoService_SyncTodosServer) error {
 		var event *v1.TodoEvent
 		switch strings.ToLower(req.GetAction()) {
 		case "create":
-			todo, err := s.CreateTodo(stream.Context(), &v1.CreateTodoRequest{Todo: req.GetTodo()})
+			todo, err := s.CreateTodo(ctx, &v1.CreateTodoRequest{Parent: req.GetParent(), Todo: req.GetTodo(), RequestId: req.GetRequestId()})
 			if err != nil {
 				return err
 			}
 			event = newTodoEvent("created", todo)
 		case "update":
-			todo, err := s.UpdateTodo(stream.Context(), &v1.UpdateTodoRequest{
+			todo, err := s.UpdateTodo(ctx, &v1.UpdateTodoRequest{
 				Todo:       req.GetTodo(),
 				UpdateMask: req.GetUpdateMask(),
+				RequestId:  req.GetRequestId(),
 			})
 			if err != nil {
 				return err
 			}
 			event = newTodoEvent("updated", todo)
 		case "delete":
-			id := req.GetId()
+			id := req.GetName()
 			if id == "" {
-				id = req.GetTodo().GetId()
+				id = req.GetTodo().GetName()
 			}
-			if _, err := s.DeleteTodo(stream.Context(), &v1.DeleteTodoRequest{Id: id}); err != nil {
+			if _, err := s.DeleteTodo(ctx, &v1.DeleteTodoRequest{Name: id, RequestId: req.GetRequestId()}); err != nil {
 				return err
 			}
 			// The record is hidden from reads now, so only the id and the
 			// resulting status are meaningful.
 			event = newTodoEvent("deleted", &v1.Todo{
-				Id:     id,
-				Status: v1.TodoStatus_TODO_STATUS_DELETED,
+				Name:  id,
+				State: v1.Todo_DELETED,
 			})
 		default:
 			return biz.ErrTodoInvalidArgument
@@ -237,70 +220,39 @@ func (s *TodoService) SyncTodos(stream v1.TodoService_SyncTodosServer) error {
 	}
 }
 
-// parseTodoID validates an incoming todo id at the service boundary.
-func parseTodoID(id string) (uuid.UUID, error) {
-	parsed, err := uuid.Parse(id)
+// DoSomethingOnTodoCreated records the consumed event.
+func (s *TodoService) DoSomethingOnTodoCreated(ctx context.Context, e *v1.TodoCreatedEvent) error {
+	s.logger.InfoContext(ctx, "handle todo event", "event_id", e.GetId(), "action", "created", "name", e.GetTodo().GetName())
+	return nil
+}
+
+// DoSomethingOnTodoUpdated records the consumed event.
+func (s *TodoService) DoSomethingOnTodoUpdated(ctx context.Context, e *v1.TodoUpdatedEvent) error {
+	s.logger.InfoContext(ctx, "handle todo event", "event_id", e.GetId(), "action", "updated", "name", e.GetAfter().GetName())
+	return nil
+}
+
+// DoSomethingOnTodoDeleted records the consumed event.
+func (s *TodoService) DoSomethingOnTodoDeleted(ctx context.Context, e *v1.TodoDeletedEvent) error {
+	s.logger.InfoContext(ctx, "handle todo event", "event_id", e.GetId(), "action", "deleted", "name", e.GetBefore().GetName())
+	return nil
+}
+
+// Translate public API fields before passing queries into the domain.
+func parseTodoList(req aip.Request) (*aip.List, error) {
+	list, err := aip.Parse(req)
 	if err != nil {
-		return uuid.Nil, biz.ErrTodoInvalidArgument
+		return nil, err
 	}
-	return parsed, nil
-}
-
-// convertTodo parses an incoming proto into a DO. Timestamps are omitted: they
-// are server-assigned and read-only, so only the mutable fields cross over.
-//
-// The id is left at uuid.Nil when absent or unparseable. Callers that require a
-// real id validate it with parseTodoID first; on the create path no id is
-// supplied and the storage layer assigns one.
-func convertTodo(in *v1.Todo) *biz.Todo {
-	if in == nil {
-		return nil
+	aliases := map[string]string{"create_time": "created_at", "update_time": "updated_at"}
+	list.Filter, err = filterexpr.RenameFields(list.Filter, aliases)
+	if err != nil {
+		return nil, err
 	}
-	id, _ := uuid.Parse(in.GetId())
-	return &biz.Todo{
-		ID:        id,
-		Title:     in.GetTitle(),
-		Content:   in.GetContent(),
-		Completed: in.GetCompleted(),
+	for i, field := range list.OrderBy.Fields {
+		if name, ok := aliases[field.Path]; ok {
+			list.OrderBy.Fields[i].Path = name
+		}
 	}
-}
-
-// newTodoEvent wraps an outgoing todo in a stream event. It takes the reply
-// shape directly so handlers that already hold one do not round-trip it back
-// through a DO, which would drop the server-assigned timestamps.
-func newTodoEvent(action string, todo *v1.Todo) *v1.TodoEvent {
-	return &v1.TodoEvent{
-		Action:    action,
-		Todo:      todo,
-		EventTime: timestamppb.Now(),
-	}
-}
-
-func convertTodoReply(in *biz.Todo) *v1.Todo {
-	if in == nil {
-		return nil
-	}
-	return &v1.Todo{
-		Id:        in.ID.String(),
-		Title:     in.Title,
-		Content:   in.Content,
-		Completed: in.Completed,
-		Status:    convertTodoStatus(in.Status),
-		CreatedAt: timestamppb.New(in.CreatedAt),
-		UpdatedAt: timestamppb.New(in.UpdatedAt),
-	}
-}
-
-// convertTodoStatus maps a domain status onto the api enum. The two share their
-// numeric values, but the mapping is written out so neither side can drift into
-// the other silently.
-func convertTodoStatus(in biz.TodoStatus) v1.TodoStatus {
-	switch in {
-	case biz.TodoStatusActive:
-		return v1.TodoStatus_TODO_STATUS_ACTIVE
-	case biz.TodoStatusDeleted:
-		return v1.TodoStatus_TODO_STATUS_DELETED
-	default:
-		return v1.TodoStatus_TODO_STATUS_UNSPECIFIED
-	}
+	return list, nil
 }

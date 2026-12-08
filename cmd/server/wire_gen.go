@@ -11,8 +11,6 @@ import (
 	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos-layout/internal/data"
 	"github.com/go-kratos/kratos-layout/internal/server"
-	"github.com/go-kratos/kratos-layout/internal/service"
-	"github.com/go-kratos/kratos/v3"
 	"log/slog"
 )
 
@@ -23,18 +21,56 @@ import (
 // Injectors from wire.go:
 
 // wireApp init kratos application.
-func wireApp(confServer *conf.Server, confData *conf.Data, logger *slog.Logger) (*kratos.App, func(), error) {
-	dataData, cleanup, err := data.NewData(confData)
+func wireApp(confServer *conf.Server, confData *conf.Data, service *conf.Service, logger *slog.Logger) (*startup, func(), error) {
+	dataData, cleanup, err := data.NewData(confData, confServer)
 	if err != nil {
 		return nil, nil, err
 	}
-	todoRepo := data.NewTodoRepo(dataData)
-	todoUsecase := biz.NewTodoUsecase(todoRepo)
-	todoService := service.NewTodoService(todoUsecase)
-	grpcServer := server.NewGRPCServer(confServer, todoService)
-	httpServer := server.NewHTTPServer(confServer, todoService)
-	app := newApp(logger, grpcServer, httpServer)
-	return app, func() {
+	todoRepo, err := data.NewTodoRepo(dataData)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	todoEvents, cleanup2 := data.NewTodoEvents()
+	pubRepo, err := data.NewPubRepo(dataData)
+	if err != nil {
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	transaction := data.NewTransaction(dataData)
+	storager, cleanup3, err := data.NewStorage(service)
+	if err != nil {
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	usecase := biz.NewUsecase(todoRepo, todoEvents, pubRepo, transaction, storager, logger)
+	todoService := newTodoService(usecase, logger)
+	grpcServer := server.NewGRPCServer(confServer, todoService, dataData)
+	protomcpServer, err := server.NewMCPServer(confServer, dataData)
+	if err != nil {
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	httpServer := server.NewHTTPServer(confServer, todoService, protomcpServer, dataData, dataData)
+	subscriber, err := server.NewSubServer(dataData, confData, todoService)
+	if err != nil {
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	app := newApp(logger, grpcServer, httpServer, subscriber)
+	mainStartup := &startup{
+		App:  app,
+		Data: dataData,
+	}
+	return mainStartup, func() {
+		cleanup3()
+		cleanup2()
 		cleanup()
 	}, nil
 }

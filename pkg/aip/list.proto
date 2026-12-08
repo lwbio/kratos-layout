@@ -1,0 +1,21 @@
+syntax = "proto3";
+package aip.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/go-kratos/kratos-layout/pkg/aip/aippb;aippb";
+
+// Request-field policies for list parsing. These are application annotations,
+// not Google API standard annotations.
+extend google.protobuf.FieldOptions {
+  FieldsRule filtering = 60008;
+  FieldsRule ordering = 60009;
+}
+
+// FieldsRule declares the resource and public paths accepted by this endpoint.
+message FieldsRule {
+  // Fully qualified protobuf message name, without a leading dot.
+  string resource = 1;
+  // Paths relative to the resource; types are inferred from its descriptor.
+  repeated string fields = 2;
+}

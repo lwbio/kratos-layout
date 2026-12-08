@@ -9,44 +9,30 @@ info:
          It demonstrates unary, server-streaming, and bidirectional-streaming RPCs
          together with AIP-style list filtering, ordering, and pagination.
     version: 0.0.1
+servers:
+    - url: https://todo.lwbio.com
 paths:
-    /v1/todos/create:
-        post:
-            tags:
-                - TodoService
-            description: |-
-                CreateTodo creates a new todo item and returns the persisted record
-                 with the server-assigned id, created_at, and updated_at populated.
-                 Returns INVALID_ARGUMENT if the request payload fails validation.
-            operationId: TodoService_CreateTodo
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/todo.v1.Todo'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/todo.v1.Todo'
-    /v1/todos/list:
+    /v1/projects/{project}/todos:
         get:
             tags:
                 - TodoService
             description: |-
                 ListTodos returns a page of todo items, optionally filtered and ordered.
-                 Use the next_page_token from TodoSet to retrieve subsequent pages.
+                 Use the next_page_token from ListTodosResponse to retrieve subsequent pages.
                  Returns INVALID_ARGUMENT if filter, order_by, or page_token are malformed.
             operationId: TodoService_ListTodos
             parameters:
+                - name: project
+                  in: path
+                  description: The project id.
+                  required: true
+                  schema:
+                    type: string
                 - name: pageSize
                   in: query
                   description: |-
                     Optional. Maximum number of todo items to return in a single page.
-                     The server may apply a default and a maximum when unset or out of range.
+                     Zero uses the default 20. Values above 100 are coerced to 100; negatives are rejected.
                   schema:
                     type: integer
                     format: int32
@@ -65,7 +51,7 @@ paths:
                         * `title` (i.e. `title:"bug"`)
                         * `content` (i.e. `content:"docs"`)
                         * `completed` (i.e. `completed` or `NOT completed`)
-                        * `created_at` range (i.e. `created_at>="2026-01-01T00:00:00Z"`)
+                        * `create_time` range (i.e. `create_time>="2026-01-01T00:00:00Z"`)
                   schema:
                     type: string
                 - name: orderBy
@@ -73,12 +59,12 @@ paths:
                   description: |-
                     Optional. A comma-separated list of fields to order by.
                      Supported fields:
-                        * `id`
                         * `title`
-                        * `created_at`
-                        * `updated_at`
-                     Append ` desc` to a field for descending order, e.g. `created_at desc`.
+                        * `create_time`
+                        * `update_time`
+                     Append ` desc` to a field for descending order, e.g. `create_time desc`.
                      Defaults to ascending order when no direction is supplied.
+                     Explicit ordering is not supported when parent is projects/-.
                   schema:
                     type: string
             responses:
@@ -87,50 +73,32 @@ paths:
                     content:
                         application/json:
                             schema:
-                                $ref: '#/components/schemas/todo.v1.TodoSet'
-    /v1/todos/sync:
+                                $ref: '#/components/schemas/todo.v1.ListTodosResponse'
         post:
             tags:
                 - TodoService
             description: |-
-                SyncTodos opens a bidirectional stream for two-way synchronization.
-                 The client sends SyncTodoRequest messages describing local changes, and
-                 the server pushes back TodoEvent messages reflecting the resulting state.
-                 The stream stays open until either side closes it.
-            operationId: TodoService_SyncTodos
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/todo.v1.SyncTodoRequest'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/todo.v1.TodoEvent'
-    /v1/todos/update:
-        put:
-            tags:
-                - TodoService
-            description: |-
-                UpdateTodo applies a partial update to an existing todo item using a
-                 FieldMask. Only the fields listed in update_mask are overwritten; all
-                 other fields are left unchanged.
-                 Returns NOT_FOUND if the target todo does not exist, or
-                 INVALID_ARGUMENT if update_mask references unknown fields.
-            operationId: TodoService_UpdateTodo
+                CreateTodo creates a new todo item and returns the persisted record
+                 with the server-assigned name, create_time, and update_time populated.
+                 Returns INVALID_ARGUMENT if the request payload fails validation.
+            operationId: TodoService_CreateTodo
             parameters:
-                - name: updateMask
-                  in: query
-                  description: |-
-                    Set of field paths in todo to overwrite. Fields not listed are left
-                     unchanged. Use a single path of `*` to replace every mutable field.
+                - name: project
+                  in: path
+                  description: The project id.
+                  required: true
                   schema:
                     type: string
-                    format: field-mask
+                - name: requestId
+                  in: query
+                  description: |-
+                    Optional UUIDv4. Retry the same operation and arguments.
+                     Successful results are retained for 24 hours within the configured backend.
+                     Default Redis mode can return REQUEST_PROCESSING or REQUEST_UNKNOWN; these
+                     do not authorize re-execution. Records expire; there is no permanent guarantee.
+                     Conflicting reuse is INVALID_ARGUMENT. Without an ID, retries may execute again.
+                  schema:
+                    type: string
             requestBody:
                 content:
                     application/json:
@@ -144,21 +112,149 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/todo.v1.Todo'
-    /v1/todos/watch:
+    /v1/projects/{project}/todos/{todo}:
         get:
             tags:
                 - TodoService
             description: |-
-                WatchTodos opens a server-side stream that emits a TodoEvent for every
-                 create, update, or delete that matches the supplied filter and ordering.
-                 The stream remains open until the client cancels or the server terminates it.
+                GetTodo returns a single todo item by its resource name.
+                 Returns NOT_FOUND if no todo exists with the supplied name.
+            operationId: TodoService_GetTodo
+            parameters:
+                - name: project
+                  in: path
+                  description: The project id.
+                  required: true
+                  schema:
+                    type: string
+                - name: todo
+                  in: path
+                  description: The todo id.
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/todo.v1.Todo'
+        delete:
+            tags:
+                - TodoService
+            description: |-
+                DeleteTodo deletes a todo. Deleted resources cannot be retrieved or restored.
+                 Returns NOT_FOUND if no todo exists with the supplied name.
+            operationId: TodoService_DeleteTodo
+            parameters:
+                - name: project
+                  in: path
+                  description: The project id.
+                  required: true
+                  schema:
+                    type: string
+                - name: todo
+                  in: path
+                  description: The todo id.
+                  required: true
+                  schema:
+                    type: string
+                - name: requestId
+                  in: query
+                  description: |-
+                    Optional UUIDv4. Retry the same operation and arguments.
+                     Successful results are retained for 24 hours within the configured backend.
+                     Default Redis mode can return REQUEST_PROCESSING or REQUEST_UNKNOWN; these
+                     do not authorize re-execution. Records expire; there is no permanent guarantee.
+                     Conflicting reuse is INVALID_ARGUMENT. Without an ID, retries may execute again.
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content: {}
+        patch:
+            tags:
+                - TodoService
+            description: |-
+                UpdateTodo applies a partial update to an existing todo item using a
+                 FieldMask. Only the fields listed in update_mask are overwritten; all
+                 other fields are left unchanged.
+                 Returns NOT_FOUND if the target todo does not exist, or
+                 INVALID_ARGUMENT if update_mask references unknown fields.
+            operationId: TodoService_UpdateTodo
+            parameters:
+                - name: project
+                  in: path
+                  description: The project id.
+                  required: true
+                  schema:
+                    type: string
+                - name: todo
+                  in: path
+                  description: The todo id.
+                  required: true
+                  schema:
+                    type: string
+                - name: updateMask
+                  in: query
+                  description: |-
+                    Set of field paths in todo to overwrite. Fields not listed are left
+                     unchanged. Omit to infer populated fields; an explicit empty mask is a no-op.
+                     Use a single path of `*` to replace every mutable field. Output-only fields are ignored.
+                  schema:
+                    type: string
+                    format: field-mask
+                - name: requestId
+                  in: query
+                  description: |-
+                    Optional UUIDv4. Retry the same operation and arguments.
+                     Successful results are retained for 24 hours within the configured backend.
+                     Default Redis mode can return REQUEST_PROCESSING or REQUEST_UNKNOWN; these
+                     do not authorize re-execution. Records expire; there is no permanent guarantee.
+                     Conflicting reuse is INVALID_ARGUMENT. Without an ID, retries may execute again.
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/todo.v1.Todo'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/todo.v1.Todo'
+    /v1/projects/{project}/todos:watch:
+        get:
+            tags:
+                - TodoService
+            description: |-
+                WatchTodos sends an initial snapshot, then best-effort live changes.
+                 Ordering and pagination apply only to the snapshot. Live events are sent
+                 when either the before or after image matches the filter; clients must
+                 remove items that no longer match. Duplicate/out-of-order events and gaps
+                 are possible. Reconnect for a fresh snapshot; there is no resume cursor.
+                 A slow consumer receives RESOURCE_EXHAUSTED and must reconnect.
+                 (-- api-linter: core::0136::response-message-name=disabled
+                     aip.dev/not-precedent: Both streaming examples share the same event envelope. --)
             operationId: TodoService_WatchTodos
             parameters:
+                - name: project
+                  in: path
+                  description: The project id.
+                  required: true
+                  schema:
+                    type: string
                 - name: pageSize
                   in: query
                   description: |-
                     Optional. Maximum number of todo items returned in the initial snapshot
-                     before live events begin streaming.
+                     before live events begin streaming. Zero uses 20; values above 100 are coerced to 100.
                   schema:
                     type: integer
                     format: int32
@@ -184,121 +280,37 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/todo.v1.TodoEvent'
-    /v1/todos/{id}:
-        get:
+    /v1/todos:sync:
+        post:
             tags:
                 - TodoService
             description: |-
-                GetTodo returns a single todo item by its id.
-                 Returns NOT_FOUND if no todo exists with the supplied id.
-            operationId: TodoService_GetTodo
-            parameters:
-                - name: id
-                  in: path
-                  description: Unique identifier of the todo item to retrieve.
-                  required: true
-                  schema:
-                    type: string
+                Keep static stream routes before GetTodo: WebSocket uses GET at runtime.
+                 SyncTodos opens a bidirectional stream for two-way synchronization.
+                 The client sends SyncTodosRequest messages describing local changes, and
+                 the server pushes back TodoEvent messages reflecting the resulting state.
+                 The stream stays open until either side closes it.
+                 (-- api-linter: core::0136::response-message-name=disabled
+                     aip.dev/not-precedent: Both streaming examples share the same event envelope. --)
+                 (-- api-linter: core::0127::http-annotation=disabled
+                     aip.dev/not-precedent: Kratos uses this annotation to generate its WebSocket transport. --)
+            operationId: TodoService_SyncTodos
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/todo.v1.SyncTodosRequest'
+                required: true
             responses:
                 "200":
                     description: OK
                     content:
                         application/json:
                             schema:
-                                $ref: '#/components/schemas/todo.v1.Todo'
-        delete:
-            tags:
-                - TodoService
-            description: |-
-                DeleteTodo soft-deletes a todo item by its id. The record is retained by
-                 the server but no longer appears in GetTodo or ListTodos results.
-                 Returns NOT_FOUND if no todo exists with the supplied id.
-            operationId: TodoService_DeleteTodo
-            parameters:
-                - name: id
-                  in: path
-                  description: Unique identifier of the todo item to delete.
-                  required: true
-                  schema:
-                    type: string
-            responses:
-                "200":
-                    description: OK
-                    content: {}
+                                $ref: '#/components/schemas/todo.v1.TodoEvent'
 components:
     schemas:
-        todo.v1.SyncTodoRequest:
-            type: object
-            properties:
-                action:
-                    type: string
-                    description: The operation to perform. One of `create`, `update`, or `delete`.
-                todo:
-                    allOf:
-                        - $ref: '#/components/schemas/todo.v1.Todo'
-                    description: Payload for `create` and `update` actions. Ignored for `delete`.
-                id:
-                    type: string
-                    description: Identifier of the target todo. Required for `delete` and `update`.
-                updateMask:
-                    type: string
-                    description: |-
-                        Field mask used by `update` actions to limit which fields are overwritten.
-                         Ignored for `create` and `delete`.
-                    format: field-mask
-            description: |-
-                SyncTodoRequest is a single client message in the SyncTodos bidirectional
-                 stream. The action field selects which operation to perform on the server.
-        todo.v1.Todo:
-            type: object
-            properties:
-                id:
-                    type: string
-                    description: Application-generated UUIDv7 identifier. Read-only on create.
-                title:
-                    type: string
-                    description: Short human-readable title.
-                content:
-                    type: string
-                    description: Detailed description or notes for the todo item.
-                completed:
-                    type: boolean
-                    description: Whether the todo item has been completed.
-                createdAt:
-                    type: string
-                    description: Time at which the todo item was created. Server-assigned, read-only.
-                    format: date-time
-                updatedAt:
-                    type: string
-                    description: Time at which the todo item was last modified. Server-assigned, read-only.
-                    format: date-time
-                status:
-                    type: integer
-                    description: |-
-                        Lifecycle state. Server-assigned, read-only: call DeleteTodo to move an
-                         item to TODO_STATUS_DELETED.
-                    format: enum
-            description: Todo is the canonical representation of a todo item.
-        todo.v1.TodoEvent:
-            type: object
-            properties:
-                action:
-                    type: string
-                    description: The change that occurred. One of `created`, `updated`, or `deleted`.
-                todo:
-                    allOf:
-                        - $ref: '#/components/schemas/todo.v1.Todo'
-                    description: |-
-                        The todo item after the change. For `deleted` events only the id field
-                         is guaranteed to be populated.
-                eventTime:
-                    type: string
-                    description: Time at which the change was observed by the server.
-                    format: date-time
-            description: |-
-                TodoEvent is a server-sent message describing a change to a todo item.
-                 It is emitted by both WatchTodos and SyncTodos streams.
-        todo.v1.TodoSet:
+        todo.v1.ListTodosResponse:
             type: object
             properties:
                 todos:
@@ -311,6 +323,97 @@ components:
                     description: |-
                         Token used to retrieve the next page via ListTodosRequest.page_token.
                          Empty when there are no more results.
-            description: TodoSet is a paginated collection of todo items returned by ListTodos.
+            description: ListTodosResponse is a paginated collection of todo items returned by ListTodos.
+        todo.v1.SyncTodosRequest:
+            required:
+                - action
+            type: object
+            properties:
+                parent:
+                    type: string
+                    description: Required for create. Parent project, for example projects/default.
+                action:
+                    type: string
+                    description: The operation to perform. One of `create`, `update`, or `delete`.
+                todo:
+                    allOf:
+                        - $ref: '#/components/schemas/todo.v1.Todo'
+                    description: Payload for `create` and `update` actions. Ignored for `delete`.
+                name:
+                    type: string
+                    description: |-
+                        Resource name used by `delete`; falls back to todo.name when omitted.
+                         The `update` action uses todo.name.
+                updateMask:
+                    type: string
+                    description: |-
+                        Field mask used by `update` actions to limit which fields are overwritten.
+                         Ignored for `create` and `delete`.
+                    format: field-mask
+                requestId:
+                    type: string
+                    description: |-
+                        Optional UUIDv4. Sync commands do not deduplicate by this ID.
+                         Repeated commands execute independently.
+            description: |-
+                SyncTodosRequest is a single client message in the SyncTodos bidirectional
+                 stream. The action field selects which operation to perform on the server.
+        todo.v1.Todo:
+            type: object
+            properties:
+                name:
+                    type: string
+                    description: Identifier. Resource name in the format projects/{project}/todos/{todo}. The ID is server-generated.
+                title:
+                    type: string
+                    description: 'Short human-readable title: non-whitespace, at most 20 Unicode characters.'
+                content:
+                    type: string
+                    description: 'Detailed description or notes: at most 200 Unicode characters; may be empty.'
+                completed:
+                    type: boolean
+                    description: Whether the todo item has been completed.
+                createTime:
+                    readOnly: true
+                    type: string
+                    description: Time at which the todo item was created. Server-assigned, read-only.
+                    format: date-time
+                updateTime:
+                    readOnly: true
+                    type: string
+                    description: Time at which the todo item was last modified. Server-assigned, read-only.
+                    format: date-time
+                state:
+                    readOnly: true
+                    type: integer
+                    description: |-
+                        Lifecycle state. Server-assigned, read-only: call DeleteTodo to move an
+                         item to DELETED.
+                    format: enum
+            description: Todo is the canonical representation of a todo item.
+        todo.v1.TodoEvent:
+            type: object
+            properties:
+                action:
+                    type: string
+                    description: 'The change that occurred: `snapshot`, `created`, `updated`, or `deleted`.'
+                todo:
+                    allOf:
+                        - $ref: '#/components/schemas/todo.v1.Todo'
+                    description: |-
+                        The todo item after the change. For `deleted` events only the name field
+                         is guaranteed to be populated.
+                eventTime:
+                    type: string
+                    description: Time at which the change was observed by the server.
+                    format: date-time
+                eventId:
+                    type: string
+                    description: |-
+                        Stable message identity for live Watch events, useful for deduplication.
+                         Empty for snapshots and SyncTodos echoes. It is not a resume cursor.
+            description: |-
+                TodoEvent is a server-sent message describing a change to a todo item.
+                 It is emitted by both WatchTodos and SyncTodos streams.
 tags:
     - name: TodoService
