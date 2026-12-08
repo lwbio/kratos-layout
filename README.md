@@ -345,7 +345,8 @@ TodoService method. It preserves stream cancellation and stops at the first erro
 These internal calls do not run unary validation or idempotency middleware:
 request_id does not deduplicate Sync commands, and delegated Todo fields do not
 receive unary field validation. Existing stream-entry and service/biz checks remain.
-The local gRPC connection is retained for MCP.
+The MCP constructor owns its local gRPC connection and returns Wire cleanup.
+Disabled MCP creates no connection; Data only owns storage and messaging clients.
 
 The middleware does not wrap `next` in a database transaction: biz retains its
 own transactions, external calls, and post-commit publication.
@@ -1039,3 +1040,9 @@ adapters retain responsibility for the lifetime of unary and streaming deadlines
 chunked upload and pull-based download support. Adapters translate chunks to
 protobuf messages and map upstream errors before returning them to these helpers.
 Neither shared package imports application configuration, biz, or Storage types.
+
+Idempotency state-machine tests use the same `idem.Server` constructor as runtime
+code. `idem.WithStore(store)` overrides the Redis adapter; without it, the supplied
+Redis client and prefix retain their existing behavior. Outbound messaging in data
+may serialize event protobufs and resource snapshots; ordinary database repos
+remain DTO-free, as specified in AGENTS.md.

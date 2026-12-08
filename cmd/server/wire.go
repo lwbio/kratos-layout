@@ -18,5 +18,5 @@ import (
 
 // wireApp init kratos application.
 func wireApp(*conf.Server, *conf.Data, *conf.Service, *slog.Logger) (*startup, func(), error) {
-	panic(wire.Build(newTodoService, server.ProviderSet, data.ProviderSet, biz.ProviderSet, wire.Bind(new(server.PubSubClient), new(*data.Data)), wire.Bind(new(server.ReadyChecker), new(*data.Data)), wire.Bind(new(server.MCPClient), new(*data.Data)), newApp, wire.Struct(new(startup), "*")))
+	panic(wire.Build(newTodoService, server.ProviderSet, data.ProviderSet, biz.ProviderSet, wire.Bind(new(server.PubSubClient), new(*data.Data)), wire.Bind(new(server.ReadyChecker), new(*data.Data)), newApp, wire.Struct(new(startup), "*")))
 }

@@ -36,6 +36,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.einride.tech/aip/filtering"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -72,7 +73,7 @@ func testMCPTodoLifecycle(t *testing.T, redisMode bool) {
 		}
 		dc.Redis = &conf.Data_Redis{Addr: addr}
 	}
-	d, cleanup, err := data.NewData(dc, sc)
+	d, cleanup, err := data.NewData(dc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +89,7 @@ func testMCPTodoLifecycle(t *testing.T, redisMode bool) {
 			t.Fatal(err)
 		}
 	}
-	repo := data.NewTodoRepo(d)
+	repo := integrationRepo(t, d)
 	counter := &countingPub{delegate: publisher}
 	policy := transactionalPolicy()
 	if redisMode {
@@ -109,10 +110,16 @@ func testMCPTodoLifecycle(t *testing.T, redisMode bool) {
 	v1.RegisterTodoServiceServer(gs, svc)
 	go gs.Serve(listener)
 	t.Cleanup(gs.Stop)
-	handler, err := server.NewMCPServer(sc, d)
+	handler, closeMCP, err := server.NewMCPServer(sc)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(closeMCP)
+	conn, err := grpc.NewClient(sc.GetMcp().GetGrpcTarget(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
 	httpServer := server.NewHTTPServer(sc, svc, handler, nil, d)
 	if !redisMode {
 		// SQL mode explicitly selects the transactional middleware for this test.
@@ -152,7 +159,7 @@ func testMCPTodoLifecycle(t *testing.T, redisMode bool) {
 	var created v1.Todo
 	createID := uuid.NewString()
 	// Reject before claiming: the same ID remains usable for the corrected command.
-	_, invalidErr := v1.NewTodoServiceClient(d.MCPConnection()).CreateTodo(ctx, &v1.CreateTodoRequest{Parent: "projects/default",
+	_, invalidErr := v1.NewTodoServiceClient(conn).CreateTodo(ctx, &v1.CreateTodoRequest{Parent: "projects/default",
 		RequestId: createID, Todo: &v1.Todo{Title: strings.Repeat("界", 21)},
 	})
 	if kerrors.Code(invalidErr) != 400 || kerrors.Reason(invalidErr) != "VALIDATOR" {
@@ -174,7 +181,7 @@ func testMCPTodoLifecycle(t *testing.T, redisMode bool) {
 	if !proto.Equal(&created, &replay) {
 		t.Fatal("MCP create replay changed response")
 	}
-	grpcClient := v1.NewTodoServiceClient(d.MCPConnection())
+	grpcClient := v1.NewTodoServiceClient(conn)
 	createReq := &v1.CreateTodoRequest{Parent: "projects/default", Todo: &v1.Todo{Title: title, Content: "preserve me"}, RequestId: createID}
 	grpcReplay, err := grpcClient.CreateTodo(ctx, createReq)
 	if err != nil || !proto.Equal(&created, grpcReplay) {
@@ -209,7 +216,7 @@ func testMCPTodoLifecycle(t *testing.T, redisMode bool) {
 	if err != nil || !proto.Equal(&created, noChange) {
 		t.Fatalf("HTTP output-only mask: %v %v", noChange, err)
 	}
-	filtered, err := httpClient.ListTodos(ctx, &v1.ListTodosRequest{Parent: "projects/default", PageSize: 101, Filter: `name="` + created.Name + `"`, OrderBy: "create_time desc"})
+	filtered, err := httpClient.ListTodos(ctx, &v1.ListTodosRequest{Parent: "projects/default", PageSize: 101, Filter: `title="` + created.Title + `"`, OrderBy: "create_time desc"})
 	if err != nil || len(filtered.GetTodos()) != 1 || filtered.Todos[0].Name != created.Name {
 		t.Fatalf("HTTP AIP query: %v %v", filtered, err)
 	}
@@ -338,7 +345,7 @@ func TestMySQLRabbitMQTodoLifecycle(t *testing.T) {
 	namespace := "todo-test-" + uuid.NewString()
 	consumerLogs := make(map[string]chan slog.Record)
 	newInstance := func(id string) (*data.Data, biz.TodoEvents, *pubsub.Subscriber) {
-		d, cleanup, err := data.NewData(&conf.Data{Database: &conf.Data_Database{Driver: "mysql", Source: source, AutoMigrate: true}, Messaging: &conf.Data_Messaging{Url: url, Namespace: namespace, InstanceId: id}}, nil)
+		d, cleanup, err := data.NewData(&conf.Data{Database: &conf.Data_Database{Driver: "mysql", Source: source, AutoMigrate: true}, Messaging: &conf.Data_Messaging{Url: url, Namespace: namespace, InstanceId: id}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -359,7 +366,7 @@ func TestMySQLRabbitMQTodoLifecycle(t *testing.T) {
 	}
 	first, events1, runtime1 := newInstance("first")
 	newInstance("second")
-	repo := data.NewTodoRepo(first)
+	repo := integrationRepo(t, first)
 	client, err := data.NewPubRepo(first)
 	if err != nil {
 		t.Fatal(err)
@@ -381,7 +388,7 @@ func TestMySQLRabbitMQTodoLifecycle(t *testing.T) {
 			case record := <-consumerLogs[instance]:
 				attrs := make(map[string]string)
 				record.Attrs(func(a slog.Attr) bool { attrs[a.Key] = a.Value.String(); return true })
-				if attrs["action"] != action || attrs["name"] != created.Parent+"/todos/"+created.ID.String() || attrs["event_id"] == "" {
+				if attrs["action"] != action || attrs["name"] != (&v1.TodoName{Project: created.Project, Todo: created.ID.String()}).String() || attrs["event_id"] == "" {
 					t.Fatalf("incorrect consumer log: %v", attrs)
 				}
 				if eventID != "" && eventID != attrs["event_id"] {
@@ -398,7 +405,7 @@ func TestMySQLRabbitMQTodoLifecycle(t *testing.T) {
 	for _, query := range []string{`title="integration task"`, `title="Integration Task"`, `title:"task"`, `title="integration task "`, `created_at>="2026-01-01T00:00:00Z"`} {
 		f := parseIntegrationFilter(t, query)
 		matches := query != `title="Integration Task"` && query != `title="integration task "`
-		rows, err := biz.NewUsecase(repo, nil, nil, nil, nil, nil).ListTodos(ctx, testProjectName("projects/default"), biz.ListFilter(f), biz.ListPage(pagination.Page{PageSize: 100}))
+		rows, _, err := biz.NewUsecase(repo, nil, nil, nil, nil, nil).ListTodos(ctx, testProjectName("projects/default"), biz.ListFilter(f), biz.ListPage(pagination.Page{Size: 100}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -494,7 +501,7 @@ func TestMySQLConcurrentIdempotency(t *testing.T) {
 	}
 	cfg := &conf.Data{Database: &conf.Data_Database{Driver: "mysql", Source: source, AutoMigrate: true}, Messaging: &conf.Data_Messaging{Url: broker, Namespace: "idempotency-test"}}
 	// Independent pools model two service instances sharing only MySQL.
-	first, closeFirst, err := data.NewData(cfg, nil)
+	first, closeFirst, err := data.NewData(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,14 +509,14 @@ func TestMySQLConcurrentIdempotency(t *testing.T) {
 	if err := idem.Migrate(context.Background(), first.DB(context.Background())); err != nil {
 		t.Fatal(err)
 	}
-	second, closeSecond, err := data.NewData(cfg, nil)
+	second, closeSecond, err := data.NewData(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer closeSecond()
 	publisher := &countingPub{}
 	makeService := func(d *data.Data) *wrappedTodo {
-		return wrapTodo(service.NewTodoService(biz.NewUsecase(data.NewTodoRepo(d), nil, publisher, data.NewTransaction(d), nil, slog.Default())), transactionalPolicy())
+		return wrapTodo(service.NewTodoService(biz.NewUsecase(integrationRepo(t, d), nil, publisher, data.NewTransaction(d), nil, slog.Default())), transactionalPolicy())
 	}
 	services := []*wrappedTodo{makeService(first), makeService(second)}
 	request := &v1.CreateTodoRequest{Parent: "projects/default", Todo: &v1.Todo{Title: "concurrent-" + uuid.NewString()[:8]}, RequestId: uuid.NewString()}
@@ -539,12 +546,12 @@ func TestMySQLConcurrentIdempotency(t *testing.T) {
 		}
 	}
 	id := uuid.MustParse(strings.TrimPrefix(results[0].Name, "projects/default/todos/"))
-	defer data.NewTodoRepo(first).DeleteTodo(context.Background(), &v1.TodoName{Project: testProjectName("projects/default").Project, Todo: (id).String()})
+	defer integrationRepo(t, first).DeleteTodo(context.Background(), &v1.TodoName{Project: testProjectName("projects/default").Project, Todo: (id).String()})
 	if publisher.count.Load() != 1 {
 		t.Fatalf("concurrent duplicate published %d times", publisher.count.Load())
 	}
 	// Reconstruct all application objects on a new database pool, as after restart.
-	third, closeThird, err := data.NewData(cfg, nil)
+	third, closeThird, err := data.NewData(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -553,7 +560,7 @@ func TestMySQLConcurrentIdempotency(t *testing.T) {
 	if err != nil || !proto.Equal(results[0], replay) || publisher.count.Load() != 1 {
 		t.Fatalf("restart replay: %v %v", replay, err)
 	}
-	rows, err := biz.NewUsecase(data.NewTodoRepo(first), nil, nil, nil, nil, nil).ListTodos(ctx, testProjectName("projects/default"), biz.ListFilter(parseIntegrationFilter(t, `title="`+request.Todo.Title+`"`)))
+	rows, _, err := biz.NewUsecase(integrationRepo(t, first), nil, nil, nil, nil, nil).ListTodos(ctx, testProjectName("projects/default"), biz.ListFilter(parseIntegrationFilter(t, `title="`+request.Todo.Title+`"`)))
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("duplicate rows: %d %v", len(rows), err)
 	}
@@ -595,12 +602,12 @@ func TestMySQLConcurrentIdempotency(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer data.NewTodoRepo(first).DeleteTodo(context.Background(), &v1.TodoName{Project: testProjectName("projects/default").Project, Todo: (uuid.MustParse(strings.TrimPrefix(one.Name, "projects/default/todos/"))).String()})
+	defer integrationRepo(t, first).DeleteTodo(context.Background(), &v1.TodoName{Project: testProjectName("projects/default").Project, Todo: (uuid.MustParse(strings.TrimPrefix(one.Name, "projects/default/todos/"))).String()})
 	two, err := services[1].CreateTodo(ctx, unkeyed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer data.NewTodoRepo(first).DeleteTodo(context.Background(), &v1.TodoName{Project: testProjectName("projects/default").Project, Todo: (uuid.MustParse(strings.TrimPrefix(two.Name, "projects/default/todos/"))).String()})
+	defer integrationRepo(t, first).DeleteTodo(context.Background(), &v1.TodoName{Project: testProjectName("projects/default").Project, Todo: (uuid.MustParse(strings.TrimPrefix(two.Name, "projects/default/todos/"))).String()})
 	if one.Name == two.Name {
 		t.Fatal("unkeyed creates were deduplicated")
 	}
@@ -698,20 +705,20 @@ func TestMySQLCursorPagination(t *testing.T) {
 	d, cleanup, err := data.NewData(&conf.Data{
 		Database:  &conf.Data_Database{Driver: "mysql", Source: source, AutoMigrate: true},
 		Messaging: &conf.Data_Messaging{Url: broker, Namespace: "cursor-test"},
-	}, &conf.Server{})
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	repo := data.NewTodoRepo(d)
+	repo := integrationRepo(t, d)
 	parent := "projects/cursor-" + uuid.NewString()
 	for _, title := range []string{"b", "a", "b", "c", "a", "c", "b"} {
-		if err := repo.CreateTodo(ctx, &biz.Todo{Parent: parent, Title: title}); err != nil {
+		if err := repo.CreateTodo(ctx, &biz.Todo{Project: strings.TrimPrefix(parent, "projects/"), Status: biz.TodoStatusActive, Title: title}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	svc := service.NewTodoService(biz.NewUsecase(repo, nil, nil, nil, nil, slog.Default()))
-	for _, order := range []string{"", "name desc", "title", "title desc", "create_time desc", "title desc,create_time", "create_time,update_time desc"} {
+	for _, order := range []string{"", "title", "title desc", "create_time desc", "title desc,create_time", "create_time,update_time desc"} {
 		want, err := svc.ListTodos(ctx, &v1.ListTodosRequest{Parent: parent, OrderBy: order, PageSize: 100})
 		if err != nil {
 			t.Fatal(err)
@@ -756,4 +763,13 @@ func (h consumerLogHandler) Handle(ctx context.Context, record slog.Record) erro
 		}
 	}
 	return nil
+}
+
+func integrationRepo(t *testing.T, d *data.Data) biz.TodoRepo {
+	t.Helper()
+	repo, err := data.NewTodoRepo(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return repo
 }

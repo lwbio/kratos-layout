@@ -17,19 +17,19 @@ import (
 
 // Field shares filter metadata; only sortable fields need a value codec.
 // Values must be non-null. Column names and codecs are trusted application code.
-type Field[T any] struct {
+type field[T any] struct {
 	filtergorm.Field
 	Encode func(T) string
 	Decode func(string) (any, error)
 }
 
-func String[T any](column string, get func(T) string) Field[T] {
-	return Field[T]{Field: filtergorm.Field{Column: column, Type: "string"}, Encode: get,
+func stringField[T any](column string, get func(T) string) field[T] {
+	return field[T]{Field: filtergorm.Field{Column: column, Type: "string"}, Encode: get,
 		Decode: func(value string) (any, error) { return value, nil }}
 }
 
-func UUID[T any](column string, get func(T) uuid.UUID) Field[T] {
-	return Field[T]{Field: filtergorm.Field{Column: column, Type: "string"},
+func uuidField[T any](column string, get func(T) uuid.UUID) field[T] {
+	return field[T]{Field: filtergorm.Field{Column: column, Type: "string"},
 		Encode: func(row T) string { return get(row).String() },
 		Decode: func(value string) (any, error) {
 			id, err := uuid.Parse(value)
@@ -40,8 +40,8 @@ func UUID[T any](column string, get func(T) uuid.UUID) Field[T] {
 		}}
 }
 
-func Time[T any](column string, get func(T) time.Time) Field[T] {
-	return Field[T]{Field: filtergorm.Field{Column: column, Type: "time"},
+func timeField[T any](column string, get func(T) time.Time) field[T] {
+	return field[T]{Field: filtergorm.Field{Column: column, Type: "time"},
 		Encode: func(row T) string { return get(row).UTC().Format(time.RFC3339Nano) },
 		Decode: func(value string) (any, error) {
 			stamp, err := time.Parse(time.RFC3339Nano, value)
@@ -51,14 +51,14 @@ func Time[T any](column string, get func(T) time.Time) Field[T] {
 
 // Pager holds immutable resource metadata. Unique lists the fields which together
 // identify a row; they are appended to user ordering when absent.
-type Pager[T any] struct {
-	Fields map[string]Field[T]
+type pager[T any] struct {
+	Fields map[string]field[T]
 	Unique []string
 }
 
 func invalid(message string) error { return errors.BadRequest("INVALID_LIST_ARGUMENT", message) }
 
-func (p Pager[T]) order(input ordering.OrderBy) ([]ordering.Field, error) {
+func (p pager[T]) order(input ordering.OrderBy) ([]ordering.Field, error) {
 	if len(p.Unique) == 0 {
 		return nil, invalid("pagination requires a unique key")
 	}
@@ -89,7 +89,7 @@ func (p Pager[T]) order(input ordering.OrderBy) ([]ordering.Field, error) {
 	return fields, nil
 }
 
-func (p Pager[T]) seek(fields []ordering.Field, cursor *pagination.Cursor) (clause.Expression, error) {
+func (p pager[T]) seek(fields []ordering.Field, cursor *pagination.Cursor) (clause.Expression, error) {
 	values := cursor.Values()
 	if len(values) != len(fields) {
 		return nil, invalid("page_token: invalid sort values")
@@ -115,7 +115,7 @@ func (p Pager[T]) seek(fields []ordering.Field, cursor *pagination.Cursor) (clau
 
 // Find owns ORDER BY and LIMIT. It rejects competing query clauses, including
 // those added by scopes, rather than silently changing their meaning.
-func (p Pager[T]) Find(db *gorm.DB, order ordering.OrderBy, page pagination.Page) ([]T, *pagination.Cursor, error) {
+func (p pager[T]) Find(db *gorm.DB, order ordering.OrderBy, page pagination.Page) ([]T, *pagination.Cursor, error) {
 	if page.Size <= 0 || page.Size > pagination.MaxPageSize {
 		return nil, nil, invalid("page_size: out of range")
 	}
@@ -152,7 +152,7 @@ func (p Pager[T]) Find(db *gorm.DB, order ordering.OrderBy, page pagination.Page
 	return rows, pagination.NewCursor(values...), nil
 }
 
-func (p Pager[T]) columns(fields []ordering.Field) []clause.OrderByColumn {
+func (p pager[T]) columns(fields []ordering.Field) []clause.OrderByColumn {
 	columns := make([]clause.OrderByColumn, len(fields))
 	for i, field := range fields {
 		columns[i] = clause.OrderByColumn{Column: clause.Column{Name: p.Fields[field.Path].Column}, Desc: field.Desc}
@@ -160,7 +160,7 @@ func (p Pager[T]) columns(fields []ordering.Field) []clause.OrderByColumn {
 	return columns
 }
 
-func (p Pager[T]) scope(fields []ordering.Field, after clause.Expression, limit int) func(*gorm.DB) *gorm.DB {
+func (p pager[T]) scope(fields []ordering.Field, after clause.Expression, limit int) func(*gorm.DB) *gorm.DB {
 	return func(tx *gorm.DB) *gorm.DB {
 		for _, name := range []string{"ORDER BY", "LIMIT"} {
 			if _, exists := tx.Statement.Clauses[name]; exists {
@@ -176,7 +176,7 @@ func (p Pager[T]) scope(fields []ordering.Field, after clause.Expression, limit 
 	}
 }
 
-func (p Pager[T]) verify(db *gorm.DB, fields []ordering.Field, size int) error {
+func (p pager[T]) verify(db *gorm.DB, fields []ordering.Field, size int) error {
 	order, ok := db.Statement.Clauses["ORDER BY"].Expression.(clause.OrderBy)
 	if !ok || order.Expression != nil || !reflect.DeepEqual(order.Columns, p.columns(fields)) {
 		return invalid("pagination ordering was changed by a scope or callback")

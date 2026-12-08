@@ -348,7 +348,7 @@ func TestRedisReplay(t *testing.T) {
 
 // State-machine tests replace storage without adding an alternate production API.
 func newServer(store Store, opts ...Option) middleware.Middleware {
-	return (&server{store: store, options: newOptions(opts...)}).middleware()
+	return Server(nil, append(opts, WithStore(store))...)
 }
 
 func TestServerRedisClientAndPrefix(t *testing.T) {

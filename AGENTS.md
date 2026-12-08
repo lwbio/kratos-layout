@@ -36,14 +36,14 @@ owns the PO; `service` is a pass-through that converts at its boundary.
 |---------|------|--------------------|-------------------------|
 | service | —    | DTO ↔ DO          | PO, storage client      |
 | biz     | DO   | DO                 | DTO, PO, storage client |
-| data    | PO   | DO ↔ PO           | DTO                     |
+| data    | PO   | DO ↔ PO           | DTO (except outbound messaging below) |
 
 - `service` imports `api/...` (DTO) and `biz` (DO). Never `data`.
 - `biz` imports `api/...` for error reason enums and generated resource-name value types. Never `service`,
   never `data`. The repo interface declared here is the inversion seam.
-- `data` imports `biz` to implement the repo interface. Never `service`,
-  never DTOs. Generated resource-name value types from `api/...` are allowed;
-  protobuf requests, responses, and resource messages remain outside biz/data.
+- `data` imports `biz` to implement the repo interface. Never `service`; database repos never use DTOs. Generated resource-name value types from `api/...` are allowed;
+  protobuf requests, responses, and resource messages remain outside biz/data,
+  except the outbound messaging adapter described below.
 - `cmd` is the only place that wires all layers via Wire.
 
 A change crossing these arrows the wrong way is a layering bug; fix the
@@ -140,3 +140,11 @@ Regenerate via `make api`, `make config`, or `make all`; never hand-edit
   `docs:`, `test:`. Regenerated files belong in the same commit as
   their source.
 - Never commit real credentials in `configs/config.yaml`.
+
+### Outbound messaging adapter exception
+
+The data-owned outbound messaging adapter may construct protobuf event envelopes
+and embedded resource snapshots from DOs for serialization. This exception does
+not apply to database repos or inbound request handling. Keep event conversion
+local to the publishing adapter; do not import service into data. Response and
+event conversions may remain separate and must each be covered by existing tests.

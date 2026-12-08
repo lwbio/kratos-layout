@@ -43,6 +43,7 @@ var (
 )
 
 type options struct {
+	store           Store
 	prefix          string
 	operations      map[string]bool
 	transactional   map[string]bool
@@ -93,7 +94,11 @@ type server struct {
 // outside the allowlist pass through. Invalid timeout options panic at construction.
 func Server(cache *redis.Client, opts ...Option) middleware.Middleware {
 	o := newOptions(opts...)
-	p := &server{store: NewRequestStore(cache, WithPrefix(o.prefix)), options: o}
+	store := o.store
+	if store == nil {
+		store = NewRequestStore(cache, WithPrefix(o.prefix))
+	}
+	p := &server{store: store, options: o}
 	return p.middleware()
 }
 
@@ -348,3 +353,6 @@ type TxOption func(*TxOptions)
 func WithIdempotency(request Request, result any) TxOption {
 	return func(o *TxOptions) { o.Request, o.Result = request, result }
 }
+
+// WithStore overrides the default Redis adapter. A nil store uses Redis.
+func WithStore(store Store) Option { return func(o *options) { o.store = store } }

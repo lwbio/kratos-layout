@@ -4,7 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/go-kratos/kratos-layout/pkg/project"
 
@@ -21,30 +25,34 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// MCPClient is implemented by Data; only cmd binds the two layers together.
-type MCPClient interface {
-	MCPConnection() grpc.ClientConnInterface
-}
-
 // NewMCPServer creates a handler mounted by NewHTTPServer, not a second listener.
 // A nil handler means disabled. No client access occurs in that case.
-func NewMCPServer(c *conf.Server, client MCPClient) (*protomcp.Server, error) {
+func NewMCPServer(c *conf.Server) (*protomcp.Server, func(), error) {
 	mc := c.GetMcp()
 	if !mc.GetEnabled() {
-		return nil, nil
-	}
-	conn := client.MCPConnection()
-	if conn == nil {
-		return nil, fmt.Errorf("MCP is enabled without a gRPC connection")
+		return nil, func() {}, nil
 	}
 	timeout := 5 * time.Second
 	if duration := mc.GetTimeout(); duration != nil {
 		if err := duration.CheckValid(); err != nil {
-			return nil, fmt.Errorf("invalid MCP timeout: %w", err)
+			return nil, nil, fmt.Errorf("invalid MCP timeout: %w", err)
 		}
 		timeout = duration.AsDuration()
 		if timeout <= 0 {
-			return nil, fmt.Errorf("MCP timeout must be positive")
+			return nil, nil, fmt.Errorf("MCP timeout must be positive")
+		}
+	}
+	target := strings.TrimSpace(mc.GetGrpcTarget())
+	if target == "" {
+		return nil, nil, fmt.Errorf("server.mcp.grpc_target is required when MCP is enabled")
+	}
+	conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
+	if err != nil {
+		return nil, nil, err
+	}
+	cleanup := func() {
+		if err := conn.Close(); err != nil {
+			slog.Error("closing MCP connection", "err", err)
 		}
 	}
 	srv := protomcp.New(project.Name, project.Version,
@@ -56,7 +64,7 @@ func NewMCPServer(c *conf.Server, client MCPClient) (*protomcp.Server, error) {
 		protomcp.WithToolErrorHandler(mcpToolError),
 	)
 	v1.RegisterTodoServiceMCPTools(srv, v1.NewTodoServiceClient(conn))
-	return srv, nil
+	return srv, cleanup, nil
 }
 func mcpToolTimeout(timeout time.Duration) protomcp.ToolMiddleware {
 	return func(next protomcp.ToolHandler) protomcp.ToolHandler {

@@ -458,38 +458,6 @@ func TestTodoEventsOverflowAndShutdown(t *testing.T) {
 	}
 }
 
-func TestLocalConnectionWithMCPDisabled(t *testing.T) {
-	for _, addr := range []string{"0.0.0.0:9000", "[::]:9000", ":9000"} {
-		conn, err := newLocalConnection(&conf.Server{Grpc: &conf.Server_GRPC{Addr: addr}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if conn.Target() != "127.0.0.1:9000" || conn.GetState() != connectivity.Idle {
-			t.Fatalf("unexpected local target/state: %s %v", conn.Target(), conn.GetState())
-		}
-		conn.Close()
-	}
-}
-func TestMCPConnectionIsSharedAndLazy(t *testing.T) {
-	if _, err := newLocalConnection(&conf.Server{Mcp: &conf.Server_MCP{Enabled: true}}); err == nil {
-		t.Fatal("accepted missing target")
-	}
-	conn, err := newLocalConnection(&conf.Server{Mcp: &conf.Server_MCP{Enabled: true, GrpcTarget: "127.0.0.1:1"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := &Data{mcp: conn}
-	if d.MCPConnection() != conn || conn.GetState() != connectivity.Idle {
-		t.Fatal("connection is not shared or dialed during construction")
-	}
-	if err := conn.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if conn.GetState() != connectivity.Shutdown {
-		t.Fatal("connection did not close")
-	}
-}
-
 func TestMutationReplayConflictAndExpiry(t *testing.T) {
 	_, db := newTestRepo(t)
 	if err := idem.Migrate(context.Background(), db); err != nil {
@@ -1756,5 +1724,42 @@ func TestInvalidRecordPolicies(t *testing.T) {
 	}
 	if err := pagegorm.Validate[invalidReadOnlyRecord](db); err == nil {
 		t.Fatal("unknown read-only column accepted")
+	}
+}
+
+// A second PO exercises the public query seam without Todo's UUID or timestamps.
+type querySample struct {
+	Key   int64 `gorm:"primaryKey"`
+	Score int64
+	Label string
+}
+
+func (querySample) SortableFields() []string { return []string{"score"} }
+func (querySample) ReadOnlyFields() []string { return []string{"label"} }
+func TestQueryPolicySecondModel(t *testing.T) {
+	_, db := newTestRepo(t)
+	if err := db.AutoMigrate(&querySample{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&[]querySample{{Key: 1, Score: 5}, {Key: 2, Score: 5}, {Key: 3, Score: 6}}).Error; err != nil {
+		t.Fatal(err)
+	}
+	order := ordering.OrderBy{Fields: []ordering.Field{{Path: "score"}}}
+	rows, cursor, err := pagegorm.Find[querySample](db, order, pagination.Page{Size: 2})
+	if err != nil || len(rows) != 2 || cursor == nil {
+		t.Fatalf("first page: %v %v", rows, err)
+	}
+	rows, cursor, err = pagegorm.Find[querySample](db, order, pagination.Page{Size: 2, Cursor: cursor})
+	if err != nil || len(rows) != 1 || rows[0].Key != 3 || cursor != nil {
+		t.Fatalf("last page: %v %v", rows, err)
+	}
+	for _, name := range []string{"key", "label"} {
+		if _, err := pagegorm.Updates(db, &querySample{}, []string{name}); err == nil {
+			t.Fatalf("writable %s", name)
+		}
+	}
+	values, err := pagegorm.Updates(db, &querySample{}, []string{"score"})
+	if err != nil || values["score"] != int64(0) {
+		t.Fatalf("zero update: %v %v", values, err)
 	}
 }

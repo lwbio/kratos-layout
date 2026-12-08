@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/go-kratos/kratos-layout/pkg/aip/pagination"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-kratos/kratos-layout/pkg/aip/pagination"
 
 	"go.einride.tech/aip/filtering"
 
@@ -38,7 +39,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -140,16 +140,6 @@ func TestHTTPWatchRouteAndDisconnect(t *testing.T) {
 	}
 }
 
-type testMCPClient struct{ conn grpc.ClientConnInterface }
-
-func (c testMCPClient) MCPConnection() grpc.ClientConnInterface { return c.conn }
-
-type forbiddenMCPClient struct{}
-
-func (forbiddenMCPClient) MCPConnection() grpc.ClientConnInterface {
-	panic("disabled MCP accessed the connection")
-}
-
 type mcpBackend struct {
 	v1.UnimplementedTodoServiceServer
 	canceled chan struct{}
@@ -166,7 +156,8 @@ func (s *mcpBackend) GetTodo(ctx context.Context, req *v1.GetTodoRequest) (*v1.T
 
 func TestMCPDisabled(t *testing.T) {
 	cfg := &conf.Server{Http: &conf.Server_HTTP{}}
-	handler, err := NewMCPServer(cfg, forbiddenMCPClient{})
+	handler, cleanup, err := NewMCPServer(cfg)
+	t.Cleanup(cleanup)
 	if err != nil || handler != nil {
 		t.Fatalf("disabled MCP: %v %v", handler, err)
 	}
@@ -198,16 +189,12 @@ func TestMCPToolsAndUpstreamErrors(t *testing.T) {
 	v1.RegisterTodoServiceServer(grpcServer, backend)
 	go grpcServer.Serve(listener)
 	t.Cleanup(grpcServer.Stop)
-	conn, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
+	cfg := &conf.Server{Http: &conf.Server_HTTP{Timeout: durationpb.New(time.Millisecond)}, Mcp: &conf.Server_MCP{Enabled: true, GrpcTarget: listener.Addr().String(), Timeout: durationpb.New(100 * time.Millisecond)}}
+	handler, cleanup, err := NewMCPServer(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { conn.Close() })
-	cfg := &conf.Server{Http: &conf.Server_HTTP{Timeout: durationpb.New(time.Millisecond)}, Mcp: &conf.Server_MCP{Enabled: true, Timeout: durationpb.New(100 * time.Millisecond)}}
-	handler, err := NewMCPServer(cfg, testMCPClient{conn})
-	if err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(cleanup)
 	httpServer := httptest.NewServer(NewHTTPServer(cfg, nil, handler, nil, &data.Data{}))
 	t.Cleanup(httpServer.Close)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -484,4 +471,21 @@ func testProjectName(value string) *v1.ProjectName {
 		panic(err)
 	}
 	return name
+}
+
+func TestMCPConstructionPolicy(t *testing.T) {
+	for _, cfg := range []*conf.Server{
+		{Mcp: &conf.Server_MCP{Enabled: true}},
+		{Mcp: &conf.Server_MCP{Enabled: true, GrpcTarget: "127.0.0.1:1", Timeout: durationpb.New(-time.Second)}},
+	} {
+		handler, cleanup, err := NewMCPServer(cfg)
+		if err == nil || handler != nil || cleanup != nil {
+			t.Fatal("invalid MCP configuration accepted")
+		}
+	}
+	handler, cleanup, err := NewMCPServer(&conf.Server{Mcp: &conf.Server_MCP{Enabled: false, GrpcTarget: "invalid target"}})
+	if err != nil || handler != nil || cleanup == nil {
+		t.Fatal("disabled MCP created resources")
+	}
+	cleanup()
 }

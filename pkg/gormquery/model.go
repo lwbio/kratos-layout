@@ -30,7 +30,7 @@ var models sync.Map
 
 // model derives storage fields from GORM metadata. API aliases belong upstream.
 type model[T any] struct {
-	Pager[T]
+	pager[T]
 	Types    map[string]string
 	columns  map[string]any
 	writable map[string]*schema.Field
@@ -63,7 +63,7 @@ func modelFor[T Policy](db *gorm.DB) (*model[T], error) {
 			writable = append(writable, name)
 		}
 	}
-	m := &model[T]{Pager: Pager[T]{Fields: map[string]Field[T]{}}, Types: map[string]string{}, columns: map[string]any{}, writable: map[string]*schema.Field{}}
+	m := &model[T]{pager: pager[T]{Fields: map[string]field[T]{}}, Types: map[string]string{}, columns: map[string]any{}, writable: map[string]*schema.Field{}}
 	for _, f := range s.Fields {
 		if f.DBName == "" {
 			continue
@@ -108,27 +108,27 @@ func modelFor[T Policy](db *gorm.DB) (*model[T], error) {
 	return actual.(*model[T]), nil
 }
 
-func modelField[T any](f *schema.Field) (Field[T], error) {
+func modelField[T any](f *schema.Field) (field[T], error) {
 	get := func(row T) any { value, _ := f.ValueOf(context.Background(), reflect.ValueOf(row)); return value }
 	typ := f.FieldType
 	if typ.Kind() == reflect.Pointer {
-		return Field[T]{}, fmt.Errorf("nullable field")
+		return field[T]{}, fmt.Errorf("nullable field")
 	}
 	if typ == reflect.TypeFor[time.Time]() {
-		return Time(f.DBName, func(row T) time.Time { return get(row).(time.Time) }), nil
+		return timeField(f.DBName, func(row T) time.Time { return get(row).(time.Time) }), nil
 	}
 	if typ == reflect.TypeFor[uuid.UUID]() {
-		return UUID(f.DBName, func(row T) uuid.UUID { return get(row).(uuid.UUID) }), nil
+		return uuidField(f.DBName, func(row T) uuid.UUID { return get(row).(uuid.UUID) }), nil
 	}
 	switch typ.Kind() {
 	case reflect.String:
-		return String(f.DBName, func(row T) string { return reflect.ValueOf(get(row)).String() }), nil
+		return stringField(f.DBName, func(row T) string { return reflect.ValueOf(get(row)).String() }), nil
 	case reflect.Bool:
-		return Field[T]{Field: filtergorm.Field{Column: f.DBName, Type: "bool"}, Encode: func(row T) string { return strconv.FormatBool(reflect.ValueOf(get(row)).Bool()) }, Decode: func(s string) (any, error) { return strconv.ParseBool(s) }}, nil
+		return field[T]{Field: filtergorm.Field{Column: f.DBName, Type: "bool"}, Encode: func(row T) string { return strconv.FormatBool(reflect.ValueOf(get(row)).Bool()) }, Decode: func(s string) (any, error) { return strconv.ParseBool(s) }}, nil
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return Field[T]{Field: filtergorm.Field{Column: f.DBName, Type: "int"}, Encode: func(row T) string { return strconv.FormatInt(reflect.ValueOf(get(row)).Int(), 10) }, Decode: func(s string) (any, error) { return strconv.ParseInt(s, 10, typ.Bits()) }}, nil
+		return field[T]{Field: filtergorm.Field{Column: f.DBName, Type: "int"}, Encode: func(row T) string { return strconv.FormatInt(reflect.ValueOf(get(row)).Int(), 10) }, Decode: func(s string) (any, error) { return strconv.ParseInt(s, 10, typ.Bits()) }}, nil
 	}
-	return Field[T]{}, fmt.Errorf("unsupported field %s", f.Name)
+	return field[T]{}, fmt.Errorf("unsupported field %s", f.Name)
 }
 
 func (m *model[T]) Filter(f filtering.Filter) (clause.Expression, error) {

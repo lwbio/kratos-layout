@@ -15,9 +15,6 @@ import (
 	"github.com/google/wire"
 	"github.com/redis/go-redis/extra/redisotel/v9"
 	"github.com/redis/go-redis/v9"
-	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	gormtracing "gorm.io/plugin/opentelemetry/tracing"
@@ -30,10 +27,9 @@ type Data struct {
 	db      *gorm.DB
 	rdb     *redis.Client
 	runtime *pubsub.Runtime
-	mcp     *grpc.ClientConn
 }
 
-func NewData(c *conf.Data, sc *conf.Server) (*Data, func(), error) {
+func NewData(c *conf.Data) (*Data, func(), error) {
 	dc := c.GetDatabase()
 	if dc.GetDriver() != "mysql" {
 		return nil, nil, fmt.Errorf("unsupported database driver %q", dc.GetDriver())
@@ -72,11 +68,6 @@ func NewData(c *conf.Data, sc *conf.Server) (*Data, func(), error) {
 				log.Error("closing Redis", "err", err)
 			}
 		}
-		if d.mcp != nil {
-			if err := d.mcp.Close(); err != nil {
-				log.Error("closing MCP gRPC connection", "err", err)
-			}
-		}
 
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -93,42 +84,11 @@ func NewData(c *conf.Data, sc *conf.Server) (*Data, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	d.mcp, err = newLocalConnection(sc)
-	if err != nil {
-		cleanup()
-		return nil, nil, err
-	}
 	return d, cleanup, nil
 }
 
 // PubSubRuntime exposes the shared client to application wiring.
 func (d *Data) PubSubRuntime() *pubsub.Runtime { return d.runtime }
-
-// newLocalConnection is shared by MCP and Sync and dials lazily after startup.
-func newLocalConnection(c *conf.Server) (*grpc.ClientConn, error) {
-	target := strings.TrimSpace(c.GetMcp().GetGrpcTarget())
-	if target == "" {
-		if c.GetMcp().GetEnabled() {
-			return nil, fmt.Errorf("server.mcp.grpc_target is required when MCP is enabled")
-		}
-		target = c.GetGrpc().GetAddr()
-		if target == "" {
-			target = "127.0.0.1:9000"
-		}
-		if host, port, err := net.SplitHostPort(target); err == nil && (host == "" || host == "0.0.0.0" || host == "::") {
-			target = net.JoinHostPort("127.0.0.1", port)
-		}
-	}
-	return grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
-}
-
-// MCPConnection is consumed by server via a cmd-owned Wire interface binding.
-func (d *Data) MCPConnection() grpc.ClientConnInterface {
-	if d.mcp == nil {
-		return nil
-	}
-	return d.mcp
-}
 
 // newRedisClient is lazy; repositories share Data.rdb rather than opening pools.
 // Omit Redis or leave addr empty to disable it in applications that do not use it.

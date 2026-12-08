@@ -22,7 +22,7 @@ import (
 
 // wireApp init kratos application.
 func wireApp(confServer *conf.Server, confData *conf.Data, service *conf.Service, logger *slog.Logger) (*startup, func(), error) {
-	dataData, cleanup, err := data.NewData(confData, confServer)
+	dataData, cleanup, err := data.NewData(confData)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -48,7 +48,7 @@ func wireApp(confServer *conf.Server, confData *conf.Data, service *conf.Service
 	usecase := biz.NewUsecase(todoRepo, todoEvents, pubRepo, transaction, storager, logger)
 	todoService := newTodoService(usecase, logger)
 	grpcServer := server.NewGRPCServer(confServer, todoService, dataData)
-	protomcpServer, err := server.NewMCPServer(confServer, dataData)
+	protomcpServer, cleanup4, err := server.NewMCPServer(confServer)
 	if err != nil {
 		cleanup3()
 		cleanup2()
@@ -58,6 +58,7 @@ func wireApp(confServer *conf.Server, confData *conf.Data, service *conf.Service
 	httpServer := server.NewHTTPServer(confServer, todoService, protomcpServer, dataData, dataData)
 	subscriber, err := server.NewSubServer(dataData, confData, todoService)
 	if err != nil {
+		cleanup4()
 		cleanup3()
 		cleanup2()
 		cleanup()
@@ -69,6 +70,7 @@ func wireApp(confServer *conf.Server, confData *conf.Data, service *conf.Service
 		Data: dataData,
 	}
 	return mainStartup, func() {
+		cleanup4()
 		cleanup3()
 		cleanup2()
 		cleanup()
