@@ -16,13 +16,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-kratos/kratos-layout/pkg/pubsub"
+	"github.com/lwbio/kit/pubsub"
 
-	"github.com/go-kratos/kratos-layout/pkg/idem"
-	"github.com/go-kratos/kratos-layout/pkg/validate"
 	kerrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/transport"
+	"github.com/lwbio/kit/idem"
+	"github.com/lwbio/kit/project"
+	"github.com/lwbio/kit/validate"
 
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
 	"github.com/go-kratos/kratos-layout/internal/biz"
@@ -30,9 +31,9 @@ import (
 	"github.com/go-kratos/kratos-layout/internal/data"
 	"github.com/go-kratos/kratos-layout/internal/server"
 	"github.com/go-kratos/kratos-layout/internal/service"
-	"github.com/go-kratos/kratos-layout/pkg/aip/pagination"
 	khttp "github.com/go-kratos/kratos/v3/transport/http"
 	"github.com/google/uuid"
+	"github.com/lwbio/kit/aip/pagination"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.einride.tech/aip/filtering"
 	"google.golang.org/grpc"
@@ -110,7 +111,7 @@ func testMCPTodoLifecycle(t *testing.T, redisMode bool) {
 	v1.RegisterTodoServiceServer(gs, svc)
 	go gs.Serve(listener)
 	t.Cleanup(gs.Stop)
-	handler, closeMCP, err := server.NewMCPServer(sc)
+	handler, closeMCP, err := server.NewMCPServer(sc, project.NewIdentity(Name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,12 +424,20 @@ func TestMySQLRabbitMQTodoLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	receive("updated")
-	if err := uc.DeleteTodo(ctx, &v1.TodoName{Project: testProjectName("projects/default").Project, Todo: (created.ID).String()}); err != nil {
+	name := &v1.TodoName{Project: created.Project, Todo: created.ID.String()}
+	if err := uc.DeleteTodo(ctx, name); err != nil {
 		t.Fatal(err)
 	}
 	receive("deleted")
-	if _, err := repo.GetTodo(ctx, &v1.TodoName{Project: testProjectName("projects/default").Project, Todo: (created.ID).String()}); err == nil {
-		t.Fatal("deleted record remains visible")
+	if _, err := uc.GetTodo(ctx, name); err != biz.ErrTodoNotFound {
+		t.Fatalf("GetTodo after soft delete: got %v, want %v", err, biz.ErrTodoNotFound)
+	}
+	deleted, err := repo.GetTodo(ctx, name)
+	if err != nil {
+		t.Fatalf("repo should retain the soft-deleted record: %v", err)
+	}
+	if deleted.Status != biz.TodoStatusDeleted {
+		t.Fatalf("soft-deleted record status: got %v, want %v", deleted.Status, biz.TodoStatusDeleted)
 	}
 	// Broker failure after commit must not turn a successful write into an error.
 	if err := runtime1.Stop(ctx); err != nil {

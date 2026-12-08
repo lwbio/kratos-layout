@@ -6,9 +6,9 @@ import (
 	"time"
 
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	filterexpr "github.com/go-kratos/kratos-layout/pkg/aip/filtering"
-	"github.com/go-kratos/kratos-layout/pkg/aip/pagination"
-	"github.com/go-kratos/kratos-layout/pkg/idem"
+	filterexpr "github.com/lwbio/kit/aip/filtering"
+	"github.com/lwbio/kit/aip/pagination"
+	"github.com/lwbio/kit/idem"
 	"github.com/google/uuid"
 	"go.einride.tech/aip/filtering"
 	"go.einride.tech/aip/ordering"

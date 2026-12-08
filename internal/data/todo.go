@@ -7,10 +7,10 @@ import (
 	"time"
 
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	"github.com/go-kratos/kratos-layout/pkg/aip/pagination"
+	"github.com/lwbio/kit/aip/pagination"
 
 	"github.com/go-kratos/kratos-layout/internal/biz"
-	pagegorm "github.com/go-kratos/kratos-layout/pkg/gormquery"
+	pagegorm "github.com/lwbio/kit/gormquery"
 	kerrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/google/uuid"
 	"gorm.io/gorm"

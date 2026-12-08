@@ -10,7 +10,7 @@ import (
 	"github.com/go-kratos/kratos-layout/internal/biz"
 	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos-layout/internal/service"
-	"github.com/go-kratos/kratos-layout/pkg/pubsub"
+	"github.com/lwbio/kit/pubsub"
 )
 
 type testPubSubClient struct{ runtime *pubsub.Runtime }

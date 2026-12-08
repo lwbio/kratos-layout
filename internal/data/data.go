@@ -9,8 +9,8 @@ import (
 
 	"github.com/go-kratos/kratos-layout/internal/biz"
 	"github.com/go-kratos/kratos-layout/internal/conf"
-	"github.com/go-kratos/kratos-layout/pkg/idem"
-	"github.com/go-kratos/kratos-layout/pkg/pubsub"
+	"github.com/lwbio/kit/idem"
+	"github.com/lwbio/kit/pubsub"
 	"github.com/go-kratos/kratos/v3/log"
 	"github.com/google/wire"
 	"github.com/redis/go-redis/extra/redisotel/v9"

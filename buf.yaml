@@ -1,9 +1,8 @@
 version: v2
 modules:
   - path: api
-  - path: pkg
+  - path: proto-deps
   - path: internal
-  - path: third_party
 deps:
   - buf.build/googleapis/googleapis
   - buf.build/bufbuild/protovalidate

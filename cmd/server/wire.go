@@ -14,9 +14,10 @@ import (
 	"github.com/go-kratos/kratos-layout/internal/server"
 
 	"github.com/google/wire"
+	"github.com/lwbio/kit/project"
 )
 
 // wireApp init kratos application.
-func wireApp(*conf.Server, *conf.Data, *conf.Service, *slog.Logger) (*startup, func(), error) {
+func wireApp(*conf.Server, *conf.Data, *conf.Service, project.Identity, *slog.Logger) (*startup, func(), error) {
 	panic(wire.Build(newTodoService, server.ProviderSet, data.ProviderSet, biz.ProviderSet, wire.Bind(new(server.PubSubClient), new(*data.Data)), wire.Bind(new(server.ReadyChecker), new(*data.Data)), newApp, wire.Struct(new(startup), "*")))
 }

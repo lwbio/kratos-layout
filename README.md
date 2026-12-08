@@ -30,10 +30,12 @@ and Wire, tidies dependencies, and builds all packages. Repeating the command wi
 the same module is supported; rerun it after correcting a failed generation step.
 It requires network access for uncached dependencies.
 
-Todo and protobuf resource names remain unchanged. Under `pkg`, initialization
-only updates required module references and generated code, plus `project.Name`;
-independent nested Go modules are excluded. Replace the example resource with
-your own domain separately. No manual import replacement is needed.
+Todo and protobuf resource names remain unchanged. Shared Go packages, Proto
+sources, and the resource name generator come from the pinned
+`github.com/lwbio/kit` module. The Makefile prepares shared Proto sources in
+`proto-deps/` from the pinned Go modules before API generation or linting.
+If an editor resolves Proto imports through include paths, run `make proto-deps`
+and add `proto-deps/` to its include paths.
 
 ## What Is Included
 
@@ -44,7 +46,7 @@ your own domain separately. No manual import replacement is needed.
 - Layered `service`, `biz`, and `data` packages.
 - GORM persistence with MySQL and SQLite repository tests.
 - A shared Redis client owned by data, with a local Compose service.
-- Todo events through `github.com/go-kratos/kratos-layout/pkg/pubsub` pubsub and RabbitMQ 4.2+.
+- Todo events through `github.com/lwbio/kit/pubsub` pubsub and RabbitMQ 4.2+.
 - Tests for storage, domain publication, and streaming behavior.
 - Server-streaming and bidirectional-streaming examples.
 - Five generated Todo MCP tools, mounted at `/mcp` over Streamable HTTP.
@@ -59,7 +61,7 @@ internal/server/      HTTP (including MCP), gRPC, and subscriber construction
 internal/service/     Transport-facing service methods
 internal/biz/         Usecases, entities, errors, repository interfaces
 internal/data/        Shared clients, repositories, and event delivery
-third_party/          Protobuf dependencies
+proto-deps/           Shared Protobuf sources prepared by Make (ignored by Git)
 openapi.yaml          Generated OpenAPI document
 ```
 
@@ -68,7 +70,7 @@ Keep related example code together: `data/data.go` owns all shared clients,
 contains local Watch delivery and `PubRepo`, which converts and publishes broker
 events using the shared Runtime. Todo usecases and transport
 handlers live in each layer's `todo.go`. Generic filter compilation lives in
-`pkg/aip/filtering`; its `gorm` adapter produces bound WHERE expressions.
+`kit/aip/filtering`; its `gorm` adapter produces bound WHERE expressions.
 Data owns Todo field types, column mappings, and Watch value extraction. Biz
 passes `filtering.Filter` through without compiling expressions. MCP handler construction and tool middleware live in
 `server/mcp.go`; its HTTP mount remains in `server/http.go`.
@@ -83,7 +85,7 @@ The sample CRUD API demonstrates common conventions for Kratos projects:
 - HTTP annotations with `google.api.http`.
 - Required fields with `google.api.field_behavior`.
 - List requests with `page_size`, `page_token`, `filter`, and `order_by`.
-- Protobuf-declared list parsing with `pkg/aip`, using `go.einride.tech/aip` internally.
+- Protobuf-declared list parsing with `kit/aip`, using `go.einride.tech/aip` internally.
 - Partial updates with `google.protobuf.FieldMask` and `fieldmask.Update`.
 - Streaming RPC definitions for one-way and bidirectional streams.
 
@@ -141,7 +143,7 @@ go test ./...
 
 ## Run Locally
 
-Publishing and subscription are implemented in `pkg/pubsub`; no sibling async
+Publishing and subscription are implemented in `kit/pubsub`; no sibling async
 checkout or external async module is required. Both the scaffold and initialized
 projects use the pinned GitHub protomcp fork; no sibling checkout is required.
 
@@ -268,8 +270,8 @@ After initialization, runtime and `protoc-gen-mcp` use the pinned GitHub fork
 `github.com/gdsoumya/protomcp`, so imports retain that identity through a Go module
 replacement. The Go tool directive and `go tool protoc-gen-mcp` use the same
 replacement. No globally installed generator or sibling checkout is needed for
-initialized projects. The annotation proto and license are vendored under
-`third_party/protomcp/v1`; check their compatibility when upgrading the fork.
+initialized projects. Make takes `protomcp/v1/annotations.proto` from the same
+Go module replacement, so the annotations and generator use the same version.
 
 ## Idempotent Writes (AIP-155)
 
@@ -278,7 +280,7 @@ or `requestId` (JSON). Use a hyphenated UUIDv4. Generate it once for a
 logical write and reuse it unchanged on retries, with the same arguments. A new
 logical write needs a new ID. Omitting it preserves the original behavior.
 
-Request validation is registered as `pkg/validate.Validator()` before idempotency
+Request validation is registered as `kit/validate.Validator()` before idempotency
 in HTTP and gRPC. It combines AIP REQUIRED annotations with Protovalidate rules,
 returns the first `400 / VALIDATOR` error with a field path, and never modifies
 requests. The engine is shared; RPC input rules are compiled and checked at server
@@ -297,7 +299,7 @@ Filter/order/token parsing remains in service. Biz retains business-state checks
 Internal callers must validate inputs before invoking a usecase; validation itself
 performs no storage lookup or business-state checks.
 
-The default is Redis middleware in `pkg/idem`, shared by unary HTTP, gRPC and MCP requests. Server only registers the middleware;
+The default is Redis middleware in `kit/idem`, shared by unary HTTP, gRPC and MCP requests. Server only registers the middleware;
 Declarative request validation lives in proto; DTO conversion remains in service. Redis storage is implemented
 inside the same package and borrows the client created and closed by Data.
 
@@ -384,14 +386,14 @@ selected RPC from `idem.WithOperations` and add it to
 The template directly enables Redis for Create/Update/Delete; SQL is opt-in.
 There is no separate policy object or YAML idempotency configuration.
 
-The `pkg/idem` middleware assembles `Request{ID, Operation, Fingerprint}` from
+The `kit/idem` middleware assembles `Request{ID, Operation, Fingerprint}` from
 the transport operation and complete protobuf request. Service simply forwards
 context. Biz reads the prepared identity using the generic `idem.Request` value
 type, which contains no protobuf objects. MySQL's todo_mutations
 stores the operation, fingerprint and domain result in the same transaction as CRUD.
 Concurrent duplicates wait; failed transactions roll back the reservation and can
 be retried. Successful results are retained 24 hours; replay does not publish events.
-SQL expiry cleanup can be explicitly registered in `cmd/server/main.go` with `pkg/scheduler`,
+SQL expiry cleanup can be explicitly registered in `cmd/server/main.go` with `kit/scheduler`,
 using hourly Redis-time batches and a 10-second execution timeout. Startup attempts
 the current batch; historical batches are not replayed. Redis atomically coordinates
 replicas using a task-wide 30-second lease (renewed every 10 seconds) and batch
@@ -508,8 +510,8 @@ DoSomethingOnTodoCreated, DoSomethingOnTodoUpdated, and DoSomethingOnTodoDeleted
 methods on TodoService. Pubsub decodes the corresponding protobuf message;
 service logs event ID, action, parent, and Todo ID directly, without business
 validation or a usecase call.
-The shared annotation is defined in `pkg/pubsub/pubsub.proto`, with generated Go
-bindings in `pkg/pubsub/pubsubpb`. Consumers currently do not deliver live Watch notifications.
+The shared annotation is defined in `kit/pubsub/pubsub.proto`, with generated Go
+bindings in `kit/pubsub/pubsubpb`. Consumers currently do not deliver live Watch notifications.
 
 `biz.PubRepo` exposes `TodoCreated`, `TodoUpdated`, and `TodoDeleted`
 with domain arguments. Its data implementation owns protobuf conversion, event IDs,
@@ -600,15 +602,15 @@ the Docker build. The workflow does not push images or deploy services.
 The application initializes OpenTelemetry before constructing clients. Logs are
 JSON on stdout, with `service.name`, `service.version`, `service.id`, and trace/span
 IDs when a context is available. Default service identity is `kratos-layout` / `dev`;
-App, logs, telemetry resources, MCP and scheduler use `pkg/project` as the
-single identity source. Build flags can override its `Name` and `Version`:
+The application passes its `kit/project.Identity` to the components that use
+it. The app name comes from `cmd/server/main.go`. Build flags can override
+the version:
 
 ```sh
-go build -ldflags "-X github.com/go-kratos/kratos-layout/pkg/project.Version=x.y.z" ./cmd/server
+go build -ldflags "-X github.com/lwbio/kit/project.Version=x.y.z" ./cmd/server
 ```
 
-The linker package path is fixed in Makefile and Dockerfile. Update it when the
-package moves to a separate module. Messaging namespace and instance_id remain
+Makefile and Dockerfile use the fixed linker path above. Messaging namespace and instance_id remain
 independent configuration; instrumentation scopes identify stable package paths.
 
 HTTP (including `/mcp`), gRPC unary/streaming, MCP tool calls, the internal MCP gRPC
@@ -668,7 +670,7 @@ CI runs the same command. `make lint` remains the source-formatting command.
 Project IDs contain 1–63 lowercase letters, digits or hyphens, start with a
 letter, and end with a letter or digit. Todo IDs use canonical lowercase UUIDs.
 Resource-name helpers are generated from google.api.resource and file-level
-resource_definition annotations by pkg/resourcename, invoked through Buf by
+resource_definition annotations by kit/resourcename, invoked through Buf by
 make api. The API package owns ProjectName and TodoName with flat string fields,
 ParseProjectName/ParseTodoName, Validate, and String. No constructors, text
 marshalling, or parent methods are generated. String formats without validation
@@ -769,9 +771,9 @@ Run `make api` after changing the generator version.
 
 ### Shared list parsing
 
-`pkg/aip.Parse(req)` parses pagination, filtering and ordering without changing
+`kit/aip.Parse(req)` parses pagination, filtering and ordering without changing
 its protobuf input. `ListTodos` and the `WatchTodos` initial snapshot both use it.
-Field annotations in `pkg/aip/list.proto` define endpoint-specific policies:
+Field annotations in `kit/aip/list.proto` define endpoint-specific policies:
 
 ```proto
 int32 page_size = 1 [
@@ -799,12 +801,12 @@ Kratos `INTERNAL`; invalid request parameters produce `INVALID_ARGUMENT` with th
 parameter name. Domain-specific filter execution checks remain in the Todo
 compiler, and storage column mappings remain in data.
 
-Pagination defaults are defined in `pkg/aip/pagination`: zero uses the default
+Pagination defaults are defined in `kit/aip/pagination`: zero uses the default
 20; request sizes above the maximum 100 are capped. `aip.Parse(req)` retains the
 token binding at the service boundary and exposes `List.Page` with only a size
 and immutable cursor for the usecase/repo.
 
-`pkg/gormquery` owns sorting, seek predicates, fetching `Size + 1`,
+`kit/gormquery` owns sorting, seek predicates, fetching `Size + 1`,
 trimming the extra row, and extracting the last returned row's cursor. Data
 uses PO `SortableFields()` and `ReadOnlyFields()` methods with cached GORM
 metadata. Primary keys are always sortable and read-only; other columns default
@@ -902,7 +904,7 @@ UPDATED/DELETED names); publishers and subscribers must use the same package ver
 
 SQL request replay uses a versioned result envelope: Create/Update store the
 returned Todo, while Delete stores only a success marker. The usecases call `ExecTx(ctx, fn, idem.WithIdempotency(request, result))`; the data adapter delegates
-request checks, replay and persistence to `pkg/idem` within that transaction. After commit,
+request checks, replay and persistence to `kit/idem` within that transaction. After commit,
 `ErrIdempotencyReplayed` identifies successful replay; usecases return success
 without publishing another event. Ordinary ExecTx calls do no idempotency work.
 Old unversioned `TodoChange` records are rejected rather than replayed or executed
@@ -920,7 +922,7 @@ Operation and Fingerprint. Results must be non-nil pointers, or nil for success-
 operations; callers read them only after success or `ErrIdempotencyReplayed`.
 
 Request identity, write/transaction options, the replay marker, SQL model,
-serialization, metrics and Kratos errors live in `pkg/idem`, with no dependency
+serialization, metrics and Kratos errors live in `kit/idem`, with no dependency
 on biz, service or data. Data supplies the transaction runner and context-bound
 connection; biz retains resource checks and post-commit event publication.
 Redis and SQL identity conflicts both use `REQUEST_ID_CONFLICT`.
@@ -945,12 +947,13 @@ instrumentation scope is the pubsub package path.
 Run broker-backed pubsub tests against a disposable RabbitMQ 4.2+ instance:
 
 ```sh
-PUBSUB_TEST_AMQP_URL=amqp://guest:guest@127.0.0.1:5672/ go test -race ./pkg/pubsub/...
+# Run from a checkout of github.com/lwbio/kit.
+PUBSUB_TEST_AMQP_URL=amqp://guest:guest@127.0.0.1:5672/ go test -race ./pubsub/...
 ```
 
 ## External Storage gRPC example
 
-The standalone example contract is in `pkg/storage/v1/storage.proto`. It has no
+The standalone example contract is in `kit/storage/v1/storage.proto`. It has no
 private module dependency and is not registered on this application's servers.
 `make api` generates protobuf and gRPC bindings only for this contract.
 
@@ -1027,7 +1030,7 @@ and empty transfers, cancellation, deadlines, errors and cleanup:
 go test -race ./internal/data -run '^TestStorage'
 ```
 
-Shared outbound transport defaults live in `pkg/grpcclient`:
+Shared outbound transport defaults live in `kit/grpcclient`:
 `New(Config{Addr: addr, Insecure: insecure}, opts...)` returns the connection,
 Wire-compatible cleanup, and error. An empty address returns a nil connection;
 the adapter decides how disabled calls behave. The constructor configures TLS,
@@ -1035,7 +1038,7 @@ OpenTelemetry and disabled configured retries; additional `grpc.DialOption`s can
 set service-specific limits. `Timeout` validates optional protobuf durations;
 adapters retain responsibility for the lifetime of unary and streaming deadlines.
 
-`pkg/stream.SendChunks` and `pkg/stream.NewReader` provide protocol-independent
+`kit/stream.SendChunks` and `kit/stream.NewReader` provide protocol-independent
 chunked upload and pull-based download support. Adapters translate chunks to
 protobuf messages and map upstream errors before returning them to these helpers.
 Neither shared package imports application configuration, biz, or Storage types.

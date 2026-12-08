@@ -6,8 +6,9 @@ import (
 	"errors"
 	"fmt"
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	"github.com/go-kratos/kratos-layout/pkg/scheduler"
 	"github.com/google/uuid"
+	"github.com/lwbio/kit/project"
+	"github.com/lwbio/kit/scheduler"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
@@ -68,7 +69,7 @@ func TestTelemetryExport(t *testing.T) {
 	defer collector.Close()
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.URL)
 	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
-	shutdown, err := initTelemetry(context.Background())
+	shutdown, err := initTelemetry(context.Background(), project.NewIdentity(Name))
 	if err != nil {
 		t.Fatal(err)
 	}

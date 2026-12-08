@@ -14,9 +14,6 @@ import (
 	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos-layout/internal/data"
 	"github.com/go-kratos/kratos-layout/internal/service"
-	"github.com/go-kratos/kratos-layout/pkg/project"
-	"github.com/go-kratos/kratos-layout/pkg/pubsub"
-	"github.com/go-kratos/kratos-layout/pkg/scheduler"
 	"github.com/go-kratos/kratos/contrib/otel/v3/tracing"
 	"github.com/go-kratos/kratos/v3"
 	"github.com/go-kratos/kratos/v3/config"
@@ -25,6 +22,9 @@ import (
 	"github.com/go-kratos/kratos/v3/log"
 	"github.com/go-kratos/kratos/v3/transport/grpc"
 	"github.com/go-kratos/kratos/v3/transport/http"
+	"github.com/lwbio/kit/project"
+	"github.com/lwbio/kit/pubsub"
+	"github.com/lwbio/kit/scheduler"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
@@ -36,6 +36,8 @@ import (
 	_ "go.uber.org/automaxprocs"
 )
 
+const Name = "kratos-layout"
+
 // flagconf is the config flag.
 var flagconf string
 
@@ -43,11 +45,11 @@ func init() {
 	flag.StringVar(&flagconf, "conf", "../../configs", "config path, eg: -conf config.yaml")
 }
 
-func newApp(logger *slog.Logger, gs *grpc.Server, hs *http.Server, ss *pubsub.Subscriber) *kratos.App {
+func newApp(identity project.Identity, logger *slog.Logger, gs *grpc.Server, hs *http.Server, ss *pubsub.Subscriber) *kratos.App {
 	return kratos.New(
-		kratos.ID(project.ID),
-		kratos.Name(project.Name),
-		kratos.Version(project.Version),
+		kratos.ID(identity.ID),
+		kratos.Name(identity.Name),
+		kratos.Version(identity.Version),
 		kratos.Logger(logger),
 		kratos.StopTimeout(10*time.Second),
 		kratos.Server(gs, hs, ss),
@@ -71,6 +73,7 @@ func run(app func() error, jobs func(context.Context)) error {
 
 func main() {
 	flag.Parse()
+	identity := project.NewIdentity(Name)
 	logger := log.NewLogger(
 		slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 			AddSource: true,
@@ -78,9 +81,9 @@ func main() {
 		}),
 		log.WithExtractor(tracing.TraceAttrs),
 	).With(
-		slog.String("service.id", project.ID),
-		slog.String("service.name", project.Name),
-		slog.String("service.version", project.Version),
+		slog.String("service.id", identity.ID),
+		slog.String("service.name", identity.Name),
+		slog.String("service.version", identity.Version),
 	)
 	log.SetDefault(logger)
 	c := newConfig(flagconf)
@@ -95,7 +98,7 @@ func main() {
 		panic(err)
 	}
 
-	shutdown, err := initTelemetry(context.Background())
+	shutdown, err := initTelemetry(context.Background(), identity)
 	if err != nil {
 		panic(err)
 	}
@@ -106,7 +109,7 @@ func main() {
 			logger.Error("shutting down telemetry", "err", err)
 		}
 	}()
-	components, cleanup, err := wireApp(bc.Server, bc.Data, bc.Service, logger)
+	components, cleanup, err := wireApp(bc.Server, bc.Data, bc.Service, identity, logger)
 	if err != nil {
 		panic(err)
 	}
@@ -127,7 +130,7 @@ func main() {
 		}
 		return
 	}
-	jobs, err := scheduler.New(components.Data.Cache(), project.Name+":scheduler", logger, tasks...)
+	jobs, err := scheduler.New(components.Data.Cache(), identity.Name+":scheduler", logger, tasks...)
 	if err != nil {
 		panic(err)
 	}
@@ -146,10 +149,10 @@ func newConfig(path string) config.Config {
 
 // Providers must exist before Wire constructs clients and the pubsub runtime.
 // OTLP uses the standard OTEL_EXPORTER_OTLP[_TRACES]_* environment variables.
-func initTelemetry(ctx context.Context) (func(context.Context) error, error) {
+func initTelemetry(ctx context.Context, identity project.Identity) (func(context.Context) error, error) {
 	res, err := resource.New(ctx, resource.WithFromEnv(), resource.WithAttributes(
-		attribute.String("service.name", project.Name), attribute.String("service.version", project.Version),
-		attribute.String("service.instance.id", project.ID)))
+		attribute.String("service.name", identity.Name), attribute.String("service.version", identity.Version),
+		attribute.String("service.instance.id", identity.ID)))
 	if err != nil {
 		return nil, err
 	}

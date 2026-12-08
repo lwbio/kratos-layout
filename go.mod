@@ -4,16 +4,15 @@ go 1.27.4
 
 require (
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.1
-	buf.build/go/protovalidate v1.4.0
 	github.com/felixge/httpsnoop v1.1.0
 	github.com/gdsoumya/protomcp v0.0.0-20261208073734-15f2d8438422
 	github.com/go-kratos/kratos/contrib/otel/v3 v3.0.0-20260515082355-1ddb58e407c5
 	github.com/go-kratos/kratos/v3 v3.0.0
 	github.com/google/uuid v1.6.0
 	github.com/google/wire v0.6.0
+	github.com/lwbio/kit v0.1.0
 	github.com/modelcontextprotocol/go-sdk v1.5.0
 	github.com/prometheus/client_golang v1.24.1
-	github.com/rabbitmq/amqp091-go v1.9.0
 	github.com/redis/go-redis/extra/redisotel/v9 v9.24.0
 	github.com/redis/go-redis/v9 v9.24.0
 	go.einride.tech/aip v0.86.3
@@ -39,6 +38,7 @@ require (
 )
 
 require (
+	buf.build/go/protovalidate v1.4.0 // indirect
 	cel.dev/cel-go v0.32.0 // indirect
 	cel.dev/expr v0.25.3 // indirect
 	filippo.io/edwards25519 v1.2.0 // indirect
@@ -81,6 +81,7 @@ require (
 	github.com/prometheus/common v0.72.0 // indirect
 	github.com/prometheus/otlptranslator v1.0.0 // indirect
 	github.com/prometheus/procfs v0.22.0 // indirect
+	github.com/rabbitmq/amqp091-go v1.9.0 // indirect
 	github.com/redis/go-redis/extra/rediscmd/v9 v9.24.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/segmentio/asm v1.2.0 // indirect
@@ -111,4 +112,7 @@ require (
 // Use the pinned GitHub fork for generated MCP bindings.
 replace github.com/gdsoumya/protomcp => github.com/lwbio/protomcp v0.0.0-20261208073734-15f2d8438422
 
-tool github.com/gdsoumya/protomcp/cmd/protoc-gen-mcp
+tool (
+	github.com/gdsoumya/protomcp/cmd/protoc-gen-mcp
+	github.com/lwbio/kit/resourcename/cmd/protoc-gen-go-resourcename
+)

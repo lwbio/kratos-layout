@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	streamio "github.com/go-kratos/kratos-layout/pkg/stream"
+	streamio "github.com/lwbio/kit/stream"
 
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
 	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/pkg/aip"
-	filterexpr "github.com/go-kratos/kratos-layout/pkg/aip/filtering"
+	"github.com/lwbio/kit/aip"
+	filterexpr "github.com/lwbio/kit/aip/filtering"
 	kerrors "github.com/go-kratos/kratos/v3/errors"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"

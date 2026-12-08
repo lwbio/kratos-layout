@@ -2,7 +2,7 @@ version: v2
 inputs:
   - directory: api
 plugins:
-  - local: ["go", "run", "./pkg/resourcename/cmd/protoc-gen-go-resourcename"]
+  - local: ["go", "tool", "protoc-gen-go-resourcename"]
     out: api
     strategy: all
     opt: paths=source_relative

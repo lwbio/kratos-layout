@@ -9,8 +9,8 @@ package v1
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	_ "github.com/gdsoumya/protomcp/pkg/api/gen/protomcp/v1"
-	_ "github.com/go-kratos/kratos-layout/pkg/aip/aippb"
-	_ "github.com/go-kratos/kratos-layout/pkg/validate/validatepb"
+	_ "github.com/lwbio/kit/aip/aippb"
+	_ "github.com/lwbio/kit/validate/validatepb"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"

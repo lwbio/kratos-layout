@@ -6,7 +6,7 @@ import (
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
 	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos-layout/internal/service"
-	"github.com/go-kratos/kratos-layout/pkg/pubsub"
+	"github.com/lwbio/kit/pubsub"
 )
 
 // PubSubClient is supplied by data through Wire in cmd; server does not own it.

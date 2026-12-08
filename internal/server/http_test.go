@@ -13,13 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-kratos/kratos-layout/pkg/aip/pagination"
+	"github.com/lwbio/kit/aip/pagination"
 
 	"go.einride.tech/aip/filtering"
 
-	"github.com/go-kratos/kratos-layout/pkg/idem"
 	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/transport"
+	"github.com/lwbio/kit/idem"
+	"github.com/lwbio/kit/project"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
@@ -156,7 +157,7 @@ func (s *mcpBackend) GetTodo(ctx context.Context, req *v1.GetTodoRequest) (*v1.T
 
 func TestMCPDisabled(t *testing.T) {
 	cfg := &conf.Server{Http: &conf.Server_HTTP{}}
-	handler, cleanup, err := NewMCPServer(cfg)
+	handler, cleanup, err := NewMCPServer(cfg, project.NewIdentity("test"))
 	t.Cleanup(cleanup)
 	if err != nil || handler != nil {
 		t.Fatalf("disabled MCP: %v %v", handler, err)
@@ -190,7 +191,7 @@ func TestMCPToolsAndUpstreamErrors(t *testing.T) {
 	go grpcServer.Serve(listener)
 	t.Cleanup(grpcServer.Stop)
 	cfg := &conf.Server{Http: &conf.Server_HTTP{Timeout: durationpb.New(time.Millisecond)}, Mcp: &conf.Server_MCP{Enabled: true, GrpcTarget: listener.Addr().String(), Timeout: durationpb.New(100 * time.Millisecond)}}
-	handler, cleanup, err := NewMCPServer(cfg)
+	handler, cleanup, err := NewMCPServer(cfg, project.NewIdentity("test"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,12 +479,12 @@ func TestMCPConstructionPolicy(t *testing.T) {
 		{Mcp: &conf.Server_MCP{Enabled: true}},
 		{Mcp: &conf.Server_MCP{Enabled: true, GrpcTarget: "127.0.0.1:1", Timeout: durationpb.New(-time.Second)}},
 	} {
-		handler, cleanup, err := NewMCPServer(cfg)
+		handler, cleanup, err := NewMCPServer(cfg, project.NewIdentity("test"))
 		if err == nil || handler != nil || cleanup != nil {
 			t.Fatal("invalid MCP configuration accepted")
 		}
 	}
-	handler, cleanup, err := NewMCPServer(&conf.Server{Mcp: &conf.Server_MCP{Enabled: false, GrpcTarget: "invalid target"}})
+	handler, cleanup, err := NewMCPServer(&conf.Server{Mcp: &conf.Server_MCP{Enabled: false, GrpcTarget: "invalid target"}}, project.NewIdentity("test"))
 	if err != nil || handler != nil || cleanup == nil {
 		t.Fatal("disabled MCP created resources")
 	}

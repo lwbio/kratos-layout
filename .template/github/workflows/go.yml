@@ -60,10 +60,9 @@ jobs:
       - name: Integration tests
         env:
           TEST_DATABASE_SOURCE: root:root@tcp(127.0.0.1:3306)/test?parseTime=true&loc=UTC
-          PUBSUB_TEST_AMQP_URL: amqp://guest:guest@127.0.0.1:5672/
           TEST_RABBITMQ_URL: amqp://guest:guest@127.0.0.1:5672/
           TEST_REDIS_ADDR: 127.0.0.1:6379
-        run: go test -race -p 1 -count=1 -tags=integration ./cmd/server ./internal/data ./pkg/pubsub/...
+        run: go test -race -p 1 -count=1 -tags=integration ./cmd/server ./internal/data
 
       - name: Build runtime image
         run: |

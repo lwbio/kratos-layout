@@ -11,6 +11,7 @@ import (
 	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos-layout/internal/data"
 	"github.com/go-kratos/kratos-layout/internal/server"
+	"github.com/lwbio/kit/project"
 	"log/slog"
 )
 
@@ -21,7 +22,7 @@ import (
 // Injectors from wire.go:
 
 // wireApp init kratos application.
-func wireApp(confServer *conf.Server, confData *conf.Data, service *conf.Service, logger *slog.Logger) (*startup, func(), error) {
+func wireApp(confServer *conf.Server, confData *conf.Data, service *conf.Service, identity project.Identity, logger *slog.Logger) (*startup, func(), error) {
 	dataData, cleanup, err := data.NewData(confData)
 	if err != nil {
 		return nil, nil, err
@@ -48,7 +49,7 @@ func wireApp(confServer *conf.Server, confData *conf.Data, service *conf.Service
 	usecase := biz.NewUsecase(todoRepo, todoEvents, pubRepo, transaction, storager, logger)
 	todoService := newTodoService(usecase, logger)
 	grpcServer := server.NewGRPCServer(confServer, todoService, dataData)
-	protomcpServer, cleanup4, err := server.NewMCPServer(confServer)
+	protomcpServer, cleanup4, err := server.NewMCPServer(confServer, identity)
 	if err != nil {
 		cleanup3()
 		cleanup2()
@@ -64,7 +65,7 @@ func wireApp(confServer *conf.Server, confData *conf.Data, service *conf.Service
 		cleanup()
 		return nil, nil, err
 	}
-	app := newApp(logger, grpcServer, httpServer, subscriber)
+	app := newApp(identity, logger, grpcServer, httpServer, subscriber)
 	mainStartup := &startup{
 		App:  app,
 		Data: dataData,

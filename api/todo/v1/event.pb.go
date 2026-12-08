@@ -12,7 +12,7 @@
 package v1
 
 import (
-	_ "github.com/go-kratos/kratos-layout/pkg/pubsub/pubsubpb"
+	_ "github.com/lwbio/kit/pubsub/pubsubpb"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -292,7 +292,7 @@ var File_todo_v1_event_proto protoreflect.FileDescriptor
 
 const file_todo_v1_event_proto_rawDesc = "" +
 	"\n" +
-	"\x13todo/v1/event.proto\x12\atodo.v1\x1a\x13pubsub/pubsub.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x12todo/v1/todo.proto\"\x80\x01\n" +
+	"\x13todo/v1/event.proto\x12\atodo.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x13pubsub/pubsub.proto\x1a\x12todo/v1/todo.proto\"\x80\x01\n" +
 	"\x10TodoCreatedEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
 	"\n" +

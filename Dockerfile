@@ -13,7 +13,7 @@ ARG VERSION=dev
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -buildvcs=false \
-      -ldflags="-s -w -X github.com/go-kratos/kratos-layout/pkg/project.Version=${VERSION}" -o /out/server ./cmd/server
+      -ldflags="-s -w -X github.com/lwbio/kit/project.Version=${VERSION}" -o /out/server ./cmd/server
 
 FROM debian:bookworm-slim
 

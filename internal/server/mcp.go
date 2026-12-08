@@ -10,7 +10,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	"github.com/go-kratos/kratos-layout/pkg/project"
+	"github.com/lwbio/kit/project"
 
 	"github.com/gdsoumya/protomcp/pkg/protomcp"
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
@@ -27,7 +27,7 @@ import (
 
 // NewMCPServer creates a handler mounted by NewHTTPServer, not a second listener.
 // A nil handler means disabled. No client access occurs in that case.
-func NewMCPServer(c *conf.Server) (*protomcp.Server, func(), error) {
+func NewMCPServer(c *conf.Server, identity project.Identity) (*protomcp.Server, func(), error) {
 	mc := c.GetMcp()
 	if !mc.GetEnabled() {
 		return nil, func() {}, nil
@@ -55,7 +55,7 @@ func NewMCPServer(c *conf.Server) (*protomcp.Server, func(), error) {
 			slog.Error("closing MCP connection", "err", err)
 		}
 	}
-	srv := protomcp.New(project.Name, project.Version,
+	srv := protomcp.New(identity.Name, identity.Version,
 		// Keep request field validation in the upstream gRPC middleware.
 		protomcp.WithToolInputValidation(false),
 		// Unary tools need no persistent server-to-client stream or session state.

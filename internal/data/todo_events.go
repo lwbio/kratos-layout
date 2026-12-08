@@ -6,8 +6,8 @@ import (
 	"sync"
 
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	filterexpr "github.com/go-kratos/kratos-layout/pkg/aip/filtering"
-	"github.com/go-kratos/kratos-layout/pkg/pubsub"
+	filterexpr "github.com/lwbio/kit/aip/filtering"
+	"github.com/lwbio/kit/pubsub"
 	"github.com/google/uuid"
 	"go.einride.tech/aip/filtering"
 	"go.opentelemetry.io/otel"

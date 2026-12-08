@@ -15,3 +15,5 @@ bin
 *.test
 go.work
 go.work.sum
+
+proto-deps/

@@ -53,7 +53,7 @@ name_parts = parts[:-1] if re.fullmatch(r"v(?:[2-9]|[1-9][0-9]+)", parts[-1]) el
 name = name_parts[-1]
 if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", name):
     fail("module basename must be 1-64 lowercase letters, digits, '_' or '-'")
-for required in ("go.mod", "Makefile", "buf.gen.yaml", "pkg/project/project.go",
+for required in ("go.mod", "Makefile", "buf.gen.yaml",
                  "configs/config.yaml", ".template/github"):
     if not (ROOT / required).exists():
         fail("missing template file: " + required)
@@ -63,18 +63,18 @@ match = re.search(r"^module\s+(\S+)\s*$", module_text, re.M)
 if not match:
     fail("cannot read current module")
 old_module = match.group(1)
-project_path = ROOT / "pkg/project/project.go"
-project_text = project_path.read_text()
-match = re.search(r'\bName\s*=\s*"([^"]*)"', project_text)
-if not match:
-    fail("cannot read project.Name")
-old_name = match.group(1)
 
 # Locate exactly one entrypoint; never merge directories or overwrite another app.
 entrypoints = [p.parent for p in (ROOT / "cmd").glob("*/wire.go")]
 if len(entrypoints) != 1:
     fail("expected exactly one cmd/*/wire.go entrypoint")
 entrypoint = entrypoints[0]
+project_path = entrypoint / "main.go"
+project_text = project_path.read_text()
+match = re.search(r'\bName\s*=\s*"([^"]*)"', project_text)
+if not match:
+    fail("cannot read application Name")
+old_name = match.group(1)
 server_dir = ROOT / "cmd/server"
 if entrypoint != server_dir and server_dir.exists():
     fail("cmd/server already exists; refusing to overwrite it")
@@ -101,7 +101,7 @@ with tempfile.TemporaryDirectory(prefix="kratos-init-") as scratch:
     run("go", "mod", "download", "-json", REMOTE + "@" + VERSION,
         cwd=scratch, stdout=subprocess.DEVNULL)
 
-# Package code only gets module path changes, never domain/protocol renames.
+# Only rewrite references to the project module.
 prefix = re.compile(r"(?<![A-Za-z0-9_./-])" + re.escape(old_module) + r"/")
 def rewrite_module(text):
     text = prefix.sub(TARGET + "/", text)
@@ -109,7 +109,7 @@ def rewrite_module(text):
                   lambda m: m.group(1) + TARGET, text)
 
 pending = {}
-for folder in ("api", "internal", "cmd", "pkg"):
+for folder in ("api", "internal", "cmd"):
     for path in (ROOT / folder).rglob("*"):
         if not path.is_file() or path.is_symlink() or path.suffix not in (".go", ".proto"):
             continue

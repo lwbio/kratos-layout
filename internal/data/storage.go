@@ -10,9 +10,9 @@ import (
 
 	"github.com/go-kratos/kratos-layout/internal/biz"
 	"github.com/go-kratos/kratos-layout/internal/conf"
-	"github.com/go-kratos/kratos-layout/pkg/grpcclient"
-	storagev1 "github.com/go-kratos/kratos-layout/pkg/storage/v1"
-	streamio "github.com/go-kratos/kratos-layout/pkg/stream"
+	"github.com/lwbio/kit/grpcclient"
+	storagev1 "github.com/lwbio/kit/storage/v1"
+	streamio "github.com/lwbio/kit/stream"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
