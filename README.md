@@ -19,8 +19,16 @@ cd order
 ```
 
 The initializer updates module references, build injection paths, the application
-name, and the default messaging namespace. The application name comes from the
-last module segment (excluding a major version suffix such as `/v2`). It restores
+name, and the default messaging namespace. Use `--name` to set the application
+name independently of the module path, for example:
+
+```bash
+./init.sh --module example.com/acme/order --name order-api
+```
+
+The name is used for the service, default messaging namespace, and CI image and
+container names. When `--name` is omitted, it comes from the last module segment
+(excluding a major version suffix such as `/v2`). The initializer restores
 `cmd/server` and copies CI workflows from `.template/github`, because `kratos new`
 skips `.github`. Maintain that workflow template alongside the repository workflow.
 

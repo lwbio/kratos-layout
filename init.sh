@@ -2,38 +2,26 @@
 # Run after kratos new. Source files are rewritten; generated files are rebuilt.
 set -euo pipefail
 
-usage() {
-    echo "Usage: ./init.sh --module example.com/acme/order"
-}
-if [[ ${1:-} == "--help" || ${1:-} == "-h" ]]; then
-    usage
-    exit 0
-fi
-if [[ $# != 2 || $1 != "--module" || -z $2 ]]; then
-    usage >&2
-    exit 2
-fi
-for tool in python3 go buf make; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "Missing required tool: $tool" >&2
-        exit 1
-    fi
-done
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 # A parent workspace must not redirect generation or dependency resolution.
 export GOWORK=off
 
-python3 - "$2" <<'PY'
+python3 - "$@" <<'PY'
+import argparse
 import json
-import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
-import sys
 import tempfile
 
+parser = argparse.ArgumentParser(prog="./init.sh", allow_abbrev=False)
+parser.add_argument("--module", required=True, help="Go module path, e.g. example.com/acme/order")
+parser.add_argument("--name", help="application name (default: module basename)")
+args = parser.parse_args()
+
 ROOT = Path.cwd()
-TARGET = sys.argv[1]
+TARGET = args.module
 PROTOMCP = "github.com/gdsoumya/protomcp"
 REMOTE = "github.com/lwbio/protomcp"
 VERSION = "v0.0.0-20261208073734-15f2d8438422"
@@ -50,9 +38,12 @@ parts = TARGET.split("/")
 if any(p in ("", ".", "..") for p in parts) or "." not in parts[0]:
     fail("use a complete module path, e.g. example.com/acme/order")
 name_parts = parts[:-1] if re.fullmatch(r"v(?:[2-9]|[1-9][0-9]+)", parts[-1]) else parts
-name = name_parts[-1]
+name = args.name if args.name is not None else name_parts[-1]
 if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", name):
-    fail("module basename must be 1-64 lowercase letters, digits, '_' or '-'")
+    parser.error("application name must match [a-z0-9][a-z0-9_-]{0,63}")
+for tool in ("go", "buf", "make"):
+    if not shutil.which(tool):
+        fail("missing required tool: " + tool)
 for required in ("go.mod", "Makefile", "buf.gen.yaml",
                  "configs/config.yaml", ".template/github"):
     if not (ROOT / required).exists():
@@ -147,14 +138,18 @@ for source in (ROOT / ".template/github").rglob("*"):
         continue
     dest = ROOT / ".github" / source.relative_to(ROOT / ".template/github")
     text = dest.read_text() if dest.exists() else source.read_text()
+    previous = re.escape(old_name)
+    text = re.sub(r"(?<![\w-])(?:" + previous + r"|kratos-layout):ci(?![\w.-])",
+                  lambda m: name + ":ci", text)
+    text = re.sub(r"(?<![\w-])(?:" + previous + r"|kratos)-ci(-app)?(?![\w.:-])",
+                  lambda m: name + "-ci" + (m.group(1) or ""), text)
     text = text.replace("__PROJECT_NAME__", name)
-    text = text.replace("kratos-layout:ci", name + ":ci").replace("kratos-ci", name + "-ci")
     pending[dest] = text
 
 print("Module:  " + old_module + " -> " + TARGET)
 print("Name:    " + old_name + " -> " + name)
 print("Command: " + str(entrypoint.relative_to(ROOT)) + " -> cmd/server")
-print("MCP:     " + REMOTE + "@" + VERSION)
+print("MCP:     " + REMOTE + "@" + VERSION, flush=True)
 for path, text in pending.items():
     if path.exists() and path.read_text() == text:
         continue
@@ -162,15 +157,15 @@ for path, text in pending.items():
     path.write_text(text)
 if entrypoint != server_dir:
     entrypoint.rename(server_dir)
-PY
 
 # Kratos rewrites descriptor strings without fixing protobuf byte lengths.
 # Rebuild all descriptors before loading application code or running Wire.
-go mod download
-go mod download github.com/gdsoumya/protomcp
-make api
-make config
-go run -mod=mod github.com/google/wire/cmd/wire ./cmd/server
-go mod tidy
-go build ./...
-echo "Initialization complete."
+run("go", "mod", "download")
+run("go", "mod", "download", PROTOMCP)
+run("make", "api")
+run("make", "config")
+run("go", "run", "-mod=mod", "github.com/google/wire/cmd/wire", "./cmd/server")
+run("go", "mod", "tidy")
+run("go", "build", "./...")
+print("Initialization complete.")
+PY
