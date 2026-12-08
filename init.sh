@@ -36,7 +36,7 @@ ROOT = Path.cwd()
 TARGET = sys.argv[1]
 PROTOMCP = "github.com/gdsoumya/protomcp"
 REMOTE = "github.com/lwbio/protomcp"
-VERSION = "v0.0.0-20261203062841-5cf166adeba4"
+VERSION = "v0.0.0-20261208073734-15f2d8438422"
 
 def fail(message):
     raise SystemExit("init: " + message)
@@ -96,9 +96,7 @@ with tempfile.TemporaryDirectory(prefix="kratos-init-") as scratch:
     run("go", "mod", "edit", "-modfile=" + str(mod), "-module=" + TARGET,
         "-require=" + PROTOMCP + "@" + VERSION,
         "-replace=" + PROTOMCP + "=" + REMOTE + "@" + VERSION)
-    new_module_text = mod.read_text().replace(
-        "// Develop protomcp against the sibling checkout.",
-        "// Use the pinned GitHub fork for generated MCP bindings.")
+    new_module_text = mod.read_text()
     # Check the pinned remote dependency before mutating the project.
     run("go", "mod", "download", "-json", REMOTE + "@" + VERSION,
         cwd=scratch, stdout=subprocess.DEVNULL)

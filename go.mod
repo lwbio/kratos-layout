@@ -6,7 +6,7 @@ require (
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.1
 	buf.build/go/protovalidate v1.4.0
 	github.com/felixge/httpsnoop v1.1.0
-	github.com/gdsoumya/protomcp v0.0.0-20261203062841-5cf166adeba4
+	github.com/gdsoumya/protomcp v0.0.0-20261208073734-15f2d8438422
 	github.com/go-kratos/kratos/contrib/otel/v3 v3.0.0-20260515082355-1ddb58e407c5
 	github.com/go-kratos/kratos/v3 v3.0.0
 	github.com/google/uuid v1.6.0
@@ -108,7 +108,7 @@ require (
 	modernc.org/memory v1.11.0 // indirect
 )
 
-// Develop protomcp against the sibling checkout.
-replace github.com/gdsoumya/protomcp => ../protomcp
+// Use the pinned GitHub fork for generated MCP bindings.
+replace github.com/gdsoumya/protomcp => github.com/lwbio/protomcp v0.0.0-20261208073734-15f2d8438422
 
 tool github.com/gdsoumya/protomcp/cmd/protoc-gen-mcp

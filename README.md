@@ -24,8 +24,8 @@ last module segment (excluding a major version suffix such as `/v2`). It restore
 `cmd/server` and copies CI workflows from `.template/github`, because `kratos new`
 skips `.github`. Maintain that workflow template alongside the repository workflow.
 
-Generated projects use a pinned GitHub version of protomcp instead of the
-scaffold's local sibling checkout. Initialization regenerates protobuf descriptors
+Generated projects use the same pinned GitHub version of protomcp as the
+scaffold. Initialization regenerates protobuf descriptors
 and Wire, tidies dependencies, and builds all packages. Repeating the command with
 the same module is supported; rerun it after correcting a failed generation step.
 It requires network access for uncached dependencies.
@@ -142,8 +142,8 @@ go test ./...
 ## Run Locally
 
 Publishing and subscription are implemented in `pkg/pubsub`; no sibling async
-checkout or external async module is required. The scaffold uses a local protomcp
-replacement for development; `init.sh` switches generated projects to GitHub.
+checkout or external async module is required. Both the scaffold and initialized
+projects use the pinned GitHub protomcp fork; no sibling checkout is required.
 
 ```bash
 docker compose up -d --wait
@@ -264,7 +264,7 @@ closure codes. A timeout therefore does not masquerade as a closed MCP session.
 configuration protobufs and Wire; never hand-edit generated MCP code.
 
 After initialization, runtime and `protoc-gen-mcp` use the pinned GitHub fork
-`github.com/lwbio/protomcp@v0.0.0-20261203062841-5cf166adeba4`. The fork declares
+`github.com/lwbio/protomcp@v0.0.0-20261208073734-15f2d8438422`. The fork declares
 `github.com/gdsoumya/protomcp`, so imports retain that identity through a Go module
 replacement. The Go tool directive and `go tool protoc-gen-mcp` use the same
 replacement. No globally installed generator or sibling checkout is needed for
@@ -761,11 +761,10 @@ also enables SDK input defaults and validates the advertised schema (Update
 resource value constraints still depend on the backend's field-mask handling).
 Output validation and protobuf decoding are always retained.
 
-In the scaffold repository, for local MCP development, `go.mod` replaces `github.com/gdsoumya/protomcp` with
-`../protomcp` (the sibling checkout). Both the runtime and `go tool protoc-gen-mcp`
-use that source. Make protomcp changes in the sibling repository, then run
-`make api` here to refresh bindings. This setup requires the sibling checkout;
-local development changes are not automatically committed or pushed.
+Runtime and `go tool protoc-gen-mcp` resolve through the same pinned GitHub
+replacement in `go.mod`. To develop protomcp locally, use a temporary Go workspace
+or local replacement, then restore the pinned remote dependency before committing.
+Run `make api` after changing the generator version.
 
 
 ### Shared list parsing
