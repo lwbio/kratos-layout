@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/conf"
+	"github.com/lwbio/kratos-layout/internal/biz"
+	"github.com/lwbio/kratos-layout/internal/conf"
 	"github.com/lwbio/kit/idem"
 	"github.com/lwbio/kit/pubsub"
 	"github.com/go-kratos/kratos/v3/log"

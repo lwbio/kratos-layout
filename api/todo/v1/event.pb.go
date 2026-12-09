@@ -313,9 +313,9 @@ const file_todo_v1_event_proto_rawDesc = "" +
 	"\x11EVENT_UNSPECIFIED\x10\x00\x124\n" +
 	"\x12EVENT_TODO_CREATED\x10\x01\x1a\x1c\xda\xf6\x05\x18todo.v1.TodoCreatedEvent\x124\n" +
 	"\x12EVENT_TODO_UPDATED\x10\x02\x1a\x1c\xda\xf6\x05\x18todo.v1.TodoUpdatedEvent\x124\n" +
-	"\x12EVENT_TODO_DELETED\x10\x03\x1a\x1c\xda\xf6\x05\x18todo.v1.TodoDeletedEventBT\n" +
+	"\x12EVENT_TODO_DELETED\x10\x03\x1a\x1c\xda\xf6\x05\x18todo.v1.TodoDeletedEventBP\n" +
 	"\x11com.lwbio.todo.v1B\n" +
-	"EventProtoP\x01Z1github.com/go-kratos/kratos-layout/api/todo/v1;v1b\x06proto3"
+	"EventProtoP\x01Z-github.com/lwbio/kratos-layout/api/todo/v1;v1b\x06proto3"
 
 var (
 	file_todo_v1_event_proto_rawDescOnce sync.Once

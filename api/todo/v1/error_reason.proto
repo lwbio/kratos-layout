@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package todo.v1;
 
-option go_package = "github.com/go-kratos/kratos-layout/api/todo/v1;v1";
+option go_package = "github.com/lwbio/kratos-layout/api/todo/v1;v1";
 option java_multiple_files = true;
 option java_outer_classname = "ErrorReasonProto";
 option java_package = "com.lwbio.todo.v1";

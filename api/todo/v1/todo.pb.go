@@ -933,9 +933,9 @@ const file_todo_v1_todo_proto_rawDesc = "" +
 	"\n" +
 	"UpdateTodo\x12\x1a.todo.v1.UpdateTodoRequest\x1a\r.todo.v1.Todo\"I\xdaA\x10todo,update_mask\x8a\xb5\x18\x020\x01\x82\xd3\xe4\x93\x02*:\x04todo2\"/v1/{todo.name=projects/*/todos/*}\x12t\n" +
 	"\n" +
-	"DeleteTodo\x12\x1a.todo.v1.DeleteTodoRequest\x1a\x16.google.protobuf.Empty\"2\xdaA\x04name\x8a\xb5\x18\x020\x01\x82\xd3\xe4\x93\x02\x1f*\x1d/v1/{name=projects/*/todos/*}\x1a\x11\xcaA\x0etodo.lwbio.comB\x95\x01\xeaA?\n" +
+	"DeleteTodo\x12\x1a.todo.v1.DeleteTodoRequest\x1a\x16.google.protobuf.Empty\"2\xdaA\x04name\x8a\xb5\x18\x020\x01\x82\xd3\xe4\x93\x02\x1f*\x1d/v1/{name=projects/*/todos/*}\x1a\x11\xcaA\x0etodo.lwbio.comB\x91\x01\xeaA?\n" +
 	"\x16todo.lwbio.com/Project\x12\x12projects/{project}*\bprojects2\aproject\n" +
-	"\x11com.lwbio.todo.v1B\tTodoProtoP\x01Z1github.com/go-kratos/kratos-layout/api/todo/v1;v1b\x06proto3"
+	"\x11com.lwbio.todo.v1B\tTodoProtoP\x01Z-github.com/lwbio/kratos-layout/api/todo/v1;v1b\x06proto3"
 
 var (
 	file_todo_v1_todo_proto_rawDescOnce sync.Once

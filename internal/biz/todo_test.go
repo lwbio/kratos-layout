@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"testing"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
+	v1 "github.com/lwbio/kratos-layout/api/todo/v1"
 	"github.com/lwbio/kit/aip/pagination"
 	"github.com/lwbio/kit/idem"
 	"github.com/google/uuid"

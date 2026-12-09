@@ -10,10 +10,10 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/conf"
-	"github.com/go-kratos/kratos-layout/internal/data"
-	"github.com/go-kratos/kratos-layout/internal/service"
+	"github.com/lwbio/kratos-layout/internal/biz"
+	"github.com/lwbio/kratos-layout/internal/conf"
+	"github.com/lwbio/kratos-layout/internal/data"
+	"github.com/lwbio/kratos-layout/internal/service"
 	"github.com/go-kratos/kratos/contrib/otel/v3/tracing"
 	"github.com/go-kratos/kratos/v3"
 	"github.com/go-kratos/kratos/v3/config"

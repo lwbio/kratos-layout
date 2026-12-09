@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
+	v1 "github.com/lwbio/kratos-layout/api/todo/v1"
 	"github.com/google/uuid"
 	"github.com/lwbio/kit/project"
 	"github.com/lwbio/kit/scheduler"
@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-kratos/kratos-layout/internal/conf"
+	"github.com/lwbio/kratos-layout/internal/conf"
 )
 
 func TestMCPConfigEnvironment(t *testing.T) {

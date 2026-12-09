@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/conf"
+	"github.com/lwbio/kratos-layout/internal/biz"
+	"github.com/lwbio/kratos-layout/internal/conf"
 	"github.com/lwbio/kit/grpcclient"
 	storagev1 "github.com/lwbio/kit/storage/v1"
 	streamio "github.com/lwbio/kit/stream"

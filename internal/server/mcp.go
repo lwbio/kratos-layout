@@ -13,8 +13,8 @@ import (
 	"github.com/lwbio/kit/project"
 
 	"github.com/gdsoumya/protomcp/pkg/protomcp"
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	"github.com/go-kratos/kratos-layout/internal/conf"
+	v1 "github.com/lwbio/kratos-layout/api/todo/v1"
+	"github.com/lwbio/kratos-layout/internal/conf"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -71,7 +71,7 @@ func mcpToolTimeout(timeout time.Duration) protomcp.ToolMiddleware {
 		return func(ctx context.Context, req *mcp.CallToolRequest, g *protomcp.GRPCData) (*mcp.CallToolResult, error) {
 			ctx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
-			ctx, span := otel.Tracer("github.com/go-kratos/kratos-layout/internal/server").Start(ctx, "mcp.tool")
+			ctx, span := otel.Tracer("github.com/lwbio/kratos-layout/internal/server").Start(ctx, "mcp.tool")
 			defer span.End()
 			start := time.Now()
 			result, err := next(ctx, req, g)
@@ -86,7 +86,7 @@ func mcpToolTimeout(timeout time.Duration) protomcp.ToolMiddleware {
 			// Only registered tools reach this middleware, keeping names bounded.
 			attrs := []attribute.KeyValue{attribute.String("tool", req.Params.Name), attribute.String("outcome", outcome)}
 			span.SetAttributes(attrs...)
-			duration, _ := otel.Meter("github.com/go-kratos/kratos-layout/internal/server").Float64Histogram("mcp.tool.duration", metric.WithUnit("s"))
+			duration, _ := otel.Meter("github.com/lwbio/kratos-layout/internal/server").Float64Histogram("mcp.tool.duration", metric.WithUnit("s"))
 			duration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attrs...))
 			slog.InfoContext(ctx, "mcp tool", "tool", req.Params.Name, "outcome", outcome, "duration", time.Since(start))
 			return result, err

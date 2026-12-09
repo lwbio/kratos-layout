@@ -3,7 +3,7 @@ package biz
 import (
 	"log/slog"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
+	v1 "github.com/lwbio/kratos-layout/api/todo/v1"
 	"github.com/go-kratos/kratos/v3/errors"
 	"github.com/google/wire"
 )

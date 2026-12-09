@@ -117,8 +117,8 @@ const file_todo_v1_error_reason_proto_rawDesc = "" +
 	"\x18TODO_REQUEST_ID_CONFLICT\x10\x06\x12\x16\n" +
 	"\x12REQUEST_PROCESSING\x10\a\x12\x13\n" +
 	"\x0fREQUEST_UNKNOWN\x10\b\x12\x1b\n" +
-	"\x17IDEMPOTENCY_UNAVAILABLE\x10\tBf\n" +
-	"\x11com.lwbio.todo.v1B\x10ErrorReasonProtoP\x01Z1github.com/go-kratos/kratos-layout/api/todo/v1;v1\xa2\x02\tAPITodoV1b\x06proto3"
+	"\x17IDEMPOTENCY_UNAVAILABLE\x10\tBb\n" +
+	"\x11com.lwbio.todo.v1B\x10ErrorReasonProtoP\x01Z-github.com/lwbio/kratos-layout/api/todo/v1;v1\xa2\x02\tAPITodoV1b\x06proto3"
 
 var (
 	file_todo_v1_error_reason_proto_rawDescOnce sync.Once

@@ -3,9 +3,9 @@ package server
 import (
 	"fmt"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	"github.com/go-kratos/kratos-layout/internal/conf"
-	"github.com/go-kratos/kratos-layout/internal/service"
+	v1 "github.com/lwbio/kratos-layout/api/todo/v1"
+	"github.com/lwbio/kratos-layout/internal/conf"
+	"github.com/lwbio/kratos-layout/internal/service"
 	"github.com/lwbio/kit/pubsub"
 )
 

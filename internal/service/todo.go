@@ -10,8 +10,8 @@ import (
 
 	streamio "github.com/lwbio/kit/stream"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	"github.com/go-kratos/kratos-layout/internal/biz"
+	v1 "github.com/lwbio/kratos-layout/api/todo/v1"
+	"github.com/lwbio/kratos-layout/internal/biz"
 	"github.com/lwbio/kit/aip"
 	filterexpr "github.com/lwbio/kit/aip/filtering"
 	kerrors "github.com/go-kratos/kratos/v3/errors"

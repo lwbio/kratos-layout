@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
+	v1 "github.com/lwbio/kratos-layout/api/todo/v1"
 	filterexpr "github.com/lwbio/kit/aip/filtering"
 	"github.com/lwbio/kit/pubsub"
 	"github.com/google/uuid"
@@ -14,7 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/go-kratos/kratos-layout/internal/biz"
+	"github.com/lwbio/kratos-layout/internal/biz"
 )
 
 const watchBufferSize = 64
@@ -44,7 +44,7 @@ func (e *todoEvents) Deliver(ctx context.Context, event *biz.TodoEvent) error {
 		select {
 		case watch.events <- event:
 		default:
-			count, _ := otel.Meter("github.com/go-kratos/kratos-layout/internal/data").Int64Counter("todo.watch.overflow")
+			count, _ := otel.Meter("github.com/lwbio/kratos-layout/internal/data").Int64Counter("todo.watch.overflow")
 			count.Add(ctx, 1)
 			watch.err = biz.ErrTodoWatchOverflow
 			close(watch.done)

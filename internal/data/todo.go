@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"time"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
+	v1 "github.com/lwbio/kratos-layout/api/todo/v1"
 	"github.com/lwbio/kit/aip/pagination"
 
-	"github.com/go-kratos/kratos-layout/internal/biz"
+	"github.com/lwbio/kratos-layout/internal/biz"
 	pagegorm "github.com/lwbio/kit/gormquery"
 	kerrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/google/uuid"

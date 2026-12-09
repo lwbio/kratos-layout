@@ -3,8 +3,8 @@ package service
 import (
 	"regexp"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	"github.com/go-kratos/kratos-layout/internal/biz"
+	v1 "github.com/lwbio/kratos-layout/api/todo/v1"
+	"github.com/lwbio/kratos-layout/internal/biz"
 	"github.com/lwbio/kit/validate"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"

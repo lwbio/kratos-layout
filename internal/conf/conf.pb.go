@@ -763,7 +763,7 @@ const file_conf_conf_proto_rawDesc = "" +
 	"\atimeout\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\atimeout\x12D\n" +
 	"\x10transfer_timeout\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x0ftransferTimeout\x12\x16\n" +
 	"\x06parent\x18\x04 \x01(\tR\x06parent\x12\x1a\n" +
-	"\binsecure\x18\x05 \x01(\bR\binsecureB7Z5github.com/go-kratos/kratos-layout/internal/conf;confb\x06proto3"
+	"\binsecure\x18\x05 \x01(\bR\binsecureB3Z1github.com/lwbio/kratos-layout/internal/conf;confb\x06proto3"
 
 var (
 	file_conf_conf_proto_rawDescOnce sync.Once

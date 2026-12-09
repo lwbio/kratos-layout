@@ -8,10 +8,10 @@ package main
 import (
 	"log/slog"
 
-	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/conf"
-	"github.com/go-kratos/kratos-layout/internal/data"
-	"github.com/go-kratos/kratos-layout/internal/server"
+	"github.com/lwbio/kratos-layout/internal/biz"
+	"github.com/lwbio/kratos-layout/internal/conf"
+	"github.com/lwbio/kratos-layout/internal/data"
+	"github.com/lwbio/kratos-layout/internal/server"
 
 	"github.com/google/wire"
 	"github.com/lwbio/kit/project"
